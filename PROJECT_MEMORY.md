@@ -2859,7 +2859,7 @@ El usuario decidió no hacerlo: obligaría a cada local a tener dos números de 
 
 ## Super-admin: credenciales nuevas (2026-09-29)
 - Las credenciales anotadas antes (`EVO`) solo andaban en local; producción las rechazaba. Se reemplazaron: **usuario `BLENDPANEL`** (la contraseña la tiene el usuario, no se anota; en Vercel solo está su hash bcrypt).
-- `ADMIN_USERNAME` y `ADMIN_PASSWORD_HASH` quedaron como tipo "encrypted" (no "sensitive"), Production, cargadas y verificadas por la API de Vercel.
+- `ADMIN_USERNAME` quedó "encrypted" (visible en el panel de Vercel, a propósito: es solo el usuario) y `ADMIN_PASSWORD_HASH` "sensitive" (oculto; pasado a sensitive el 2026-09-29 con PATCH de tipo, mismo id, + deploy fresco). Ambas Production, verificadas por la API de Vercel.
 - **Gotchas encontrados (importante):**
   1. `vercel env add` (CLI 61) con el valor por stdin puede guardar la variable VACÍA (el valor contesta un prompt). Usar `--value`, o mejor la API (`npx vercel api`), y verificar con `GET /v1/projects/<id>/env/<envId>` (devuelve el valor descifrado si no es sensitive).
   2. **"Redeploy" (CLI o dashboard) NO tomó las variables nuevas** después de borrar y recrear una env var — siguió diciendo "El servidor no tiene configurado el super-admin". Lo que funcionó: un deploy NUEVO (`vercel deploy --prod`) desde un `git worktree` limpio del commit publicado (para no subir cambios sin commitear del working tree).
