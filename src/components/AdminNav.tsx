@@ -31,6 +31,11 @@ const CONFIG_LINKS = [
     label: "Personalización",
     desc: "Color de marca y tipografía de la carta",
   },
+  {
+    href: "/admin/facturacion",
+    label: "Mis facturas",
+    desc: "Tu plan de Blend, facturas y pagos",
+  },
 ];
 
 export default function AdminNav() {

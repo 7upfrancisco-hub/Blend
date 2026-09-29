@@ -228,6 +228,15 @@ function BillingCard({ billing }: { billing: MyBillingDTO }) {
       >
         Ver facturas
       </Link>
+      {billing.current && (
+        <div className="w-full border-t border-neutral-100 pt-3">
+          <p className="text-xs text-neutral-400">Tu plan este mes</p>
+          <p className="text-sm font-bold text-navy-900">{billing.current.planName}</p>
+          <p className="text-xs text-neutral-500">
+            {billing.current.orderCount} pedidos · {formatCurrency(billing.current.total)}
+          </p>
+        </div>
+      )}
       {billing.nextInvoiceAt && (
         <div>
           <p className="text-lg font-bold text-neutral-900">
