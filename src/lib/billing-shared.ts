@@ -102,9 +102,27 @@ export function planLimitLabel(maxOrders: number | null): string {
     : `Hasta ${num(maxOrders)} pedidos/mes`;
 }
 
+// Estado de facturación de un local según `billingStartsAt`: sin
+// facturación (null), prueba gratuita (fecha futura: "hasta" es el día
+// anterior al que arranca a cobrarse) o facturando.
+export type BillingState =
+  | { kind: "off" }
+  | { kind: "trial"; until: string }
+  | { kind: "active"; since: string };
+
+export function billingState(billingStartsAt: string | null): BillingState {
+  if (!billingStartsAt) return { kind: "off" };
+  const start = new Date(billingStartsAt);
+  if (start > new Date()) {
+    return { kind: "trial", until: new Date(start.getTime() - 1).toISOString() };
+  }
+  return { kind: "active", since: billingStartsAt };
+}
+
 // Respuesta de GET /api/admin/billing ("Mis facturas" del local).
 export interface MyBillingDTO {
   active: boolean;
+  billingStartsAt: string | null;
   balanceDue: number;
   pendingCount: number;
   currentPeriod: string;

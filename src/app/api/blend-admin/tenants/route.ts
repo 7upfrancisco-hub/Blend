@@ -61,6 +61,7 @@ export async function GET() {
     ordersThisMonth: byTenant.get(t.id)?.orders ?? 0,
     revenueThisMonth: byTenant.get(t.id)?.revenue ?? 0,
     mpUserId: t.settings?.mpUserId ?? null,
+    billingStartsAt: t.billingStartsAt?.toISOString() ?? null,
   }));
 
   return NextResponse.json(rows);

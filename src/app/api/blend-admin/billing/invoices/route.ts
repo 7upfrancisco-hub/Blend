@@ -36,6 +36,7 @@ export async function GET() {
         tenantId: t.id,
         tenantName: t.name,
         tenantSlug: t.slug,
+        billingStartsAt: t.billingStartsAt?.toISOString() ?? null,
         orderCount: charge?.orderCount ?? null,
         planName: charge?.planName ?? null,
         total: charge?.total ?? null,

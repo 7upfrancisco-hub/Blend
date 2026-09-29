@@ -164,6 +164,8 @@ export async function computeCharge(
   if (effective.length === 0) return null;
 
   const { start, end } = periodBounds(period);
+  // Todavía en prueba gratuita durante todo este mes: no se le cobra nada.
+  if (tenant.billingStartsAt && tenant.billingStartsAt >= end) return null;
   const from =
     tenant.billingStartsAt && tenant.billingStartsAt > start
       ? tenant.billingStartsAt

@@ -50,9 +50,14 @@ export async function GET(request: Request) {
     pendingCount: pending.length,
     currentPeriod,
     current,
-    // La factura del mes en curso sale el día 1 del mes siguiente.
+    billingStartsAt: tenant.billingStartsAt?.toISOString() ?? null,
+    // La primera factura pendiente de emitir: la del mes en curso, o si está
+    // en prueba gratuita, la del mes en que arranca a cobrarse. Sale el día 1
+    // del mes siguiente.
     nextInvoiceAt: tenant.billingStartsAt
-      ? periodBounds(currentPeriod).end.toISOString()
+      ? periodBounds(
+          [currentPeriod, periodOf(tenant.billingStartsAt)].sort()[1]
+        ).end.toISOString()
       : null,
     tiers,
     paymentInfo: settings.paymentInfo,

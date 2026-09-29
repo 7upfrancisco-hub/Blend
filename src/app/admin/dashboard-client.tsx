@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
-import { type MyBillingDTO, fmtDay } from "@/lib/billing-shared";
+import { type MyBillingDTO, billingState, fmtDay } from "@/lib/billing-shared";
 
 type Metrics = {
   orders: number;
@@ -207,21 +207,30 @@ export default function DashboardClient() {
 
 function BillingCard({ billing }: { billing: MyBillingDTO }) {
   const owes = billing.balanceDue > 0;
+  const state = billingState(billing.billingStartsAt);
+  const inTrial = state.kind === "trial" && !owes;
   return (
     <aside className="flex flex-col items-center gap-3 self-start rounded-2xl border border-neutral-200 bg-white p-5 text-center shadow-sm">
       <p className="text-sm font-semibold text-navy-900">Mis facturas</p>
-      <div>
-        <p
-          className={
-            "text-2xl font-bold " + (owes ? "text-brand-700" : "text-neutral-900")
-          }
-        >
-          {formatCurrency(billing.balanceDue)}
-        </p>
-        <p className="text-xs text-neutral-400">
-          {owes ? "Saldo a pagar" : "Estás al día"}
-        </p>
-      </div>
+      {inTrial ? (
+        <div>
+          <p className="text-lg font-bold text-sky-700">Prueba gratuita</p>
+          <p className="text-xs text-neutral-500">hasta el {fmtDay(state.until)}</p>
+        </div>
+      ) : (
+        <div>
+          <p
+            className={
+              "text-2xl font-bold " + (owes ? "text-brand-700" : "text-neutral-900")
+            }
+          >
+            {formatCurrency(billing.balanceDue)}
+          </p>
+          <p className="text-xs text-neutral-400">
+            {owes ? "Saldo a pagar" : "Estás al día"}
+          </p>
+        </div>
+      )}
       <Link
         href="/admin/facturacion"
         className="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 transition hover:bg-neutral-50"
@@ -242,7 +251,9 @@ function BillingCard({ billing }: { billing: MyBillingDTO }) {
           <p className="text-lg font-bold text-neutral-900">
             {fmtDay(billing.nextInvoiceAt)}
           </p>
-          <p className="text-xs text-neutral-400">Próxima factura</p>
+          <p className="text-xs text-neutral-400">
+            {inTrial ? "Primera factura" : "Próxima factura"}
+          </p>
         </div>
       )}
     </aside>

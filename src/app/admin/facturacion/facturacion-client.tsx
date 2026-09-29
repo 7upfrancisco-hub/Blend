@@ -5,6 +5,7 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import {
   type MyBillingDTO,
+  billingState,
   INVOICE_PAYMENT_METHOD_LABELS,
   fmtDay,
   isOverdue,
@@ -46,6 +47,20 @@ export default function FacturacionClient() {
         </p>
       ) : (
         <div className="flex flex-col gap-6">
+          {(() => {
+            const state = billingState(data.billingStartsAt);
+            if (state.kind !== "trial") return null;
+            return (
+              <div className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-800">
+                <span className="font-semibold">
+                  Estás en prueba gratuita hasta el {fmtDay(state.until)}.
+                </span>{" "}
+                Hasta ese día Blend no te cobra nada.
+                {data.nextInvoiceAt &&
+                  ` Tu primera factura sale el ${fmtDay(data.nextInvoiceAt)}.`}
+              </div>
+            );
+          })()}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div
               className={

@@ -6,6 +6,7 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import BlendAdminHeader from "@/components/BlendAdminHeader";
 import BlendInvoicesTable from "@/components/BlendInvoicesTable";
+import BillingStateBadge from "@/components/BillingStateBadge";
 import BillingTierEditor, {
   type TierDraft,
   draftToTiers,
@@ -14,6 +15,7 @@ import BillingTierEditor, {
 import {
   type InvoiceDTO,
   type TierDTO,
+  billingState,
   isOverdue,
   periodLabel,
 } from "@/lib/billing-shared";
@@ -31,6 +33,7 @@ interface CurrentRow {
   tenantId: string;
   tenantName: string;
   tenantSlug: string;
+  billingStartsAt: string | null;
   orderCount: number | null;
   planName: string | null;
   total: number | null;
@@ -282,7 +285,9 @@ export default function FacturacionClient() {
                     >
                       {c.tenantName}
                     </Link>
-                    {c.total === null ? (
+                    {billingState(c.billingStartsAt).kind === "trial" ? (
+                      <BillingStateBadge billingStartsAt={c.billingStartsAt} />
+                    ) : c.total === null ? (
                       <span className="text-xs text-neutral-400">Sin planes</span>
                     ) : (
                       <span className="text-right">

@@ -6,6 +6,7 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import BlendAdminHeader from "@/components/BlendAdminHeader";
 import DailyRevenueChart, { type DailyPoint } from "@/components/DailyRevenueChart";
+import BillingStateBadge from "@/components/BillingStateBadge";
 
 interface TenantRow {
   id: string;
@@ -17,6 +18,7 @@ interface TenantRow {
   ordersThisMonth: number;
   revenueThisMonth: number;
   mpUserId: string | null;
+  billingStartsAt: string | null;
 }
 
 interface PlatformMetrics {
@@ -335,6 +337,7 @@ export default function BlendAdminClient() {
                   <th className="px-4 py-3 font-medium">Facturado (mes)</th>
                   <th className="px-4 py-3 font-medium">Estado</th>
                   <th className="px-4 py-3 font-medium">Mercado Pago</th>
+                  <th className="px-4 py-3 font-medium">Facturación</th>
                   <th className="px-4 py-3 font-medium"></th>
                 </tr>
               </thead>
@@ -395,6 +398,14 @@ export default function BlendAdminClient() {
                         </a>
                       )}
                     </td>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/blend-admin/tenants/${t.id}#facturacion`}
+                        title="Cambiar desde la ficha del local"
+                      >
+                        <BillingStateBadge billingStartsAt={t.billingStartsAt} />
+                      </Link>
+                    </td>
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => enterTenant(t)}
@@ -408,7 +419,7 @@ export default function BlendAdminClient() {
                 ))}
                 {tenants.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-4 py-6 text-center text-neutral-400">
+                    <td colSpan={8} className="px-4 py-6 text-center text-neutral-400">
                       Todavía no hay locales cargados.
                     </td>
                   </tr>
