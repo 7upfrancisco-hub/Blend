@@ -7,6 +7,7 @@ import LogoutButton from "@/components/LogoutButton";
 const LINKS = [
   { href: "/blend-admin", label: "Dashboard" },
   { href: "/blend-admin/clientes", label: "Clientes" },
+  { href: "/blend-admin/facturacion", label: "Facturación" },
 ];
 
 // Header del panel de super-admin (Fase 26c/27) — deliberadamente distinto

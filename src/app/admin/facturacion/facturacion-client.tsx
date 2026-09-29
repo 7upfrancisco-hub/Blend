@@ -1,0 +1,206 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { apiFetch, ApiError } from "@/lib/api-client";
+import { formatCurrency } from "@/types";
+import {
+  type MyBillingDTO,
+  INVOICE_PAYMENT_METHOD_LABELS,
+  fmtDay,
+  isOverdue,
+  periodLabel,
+  tierRangeLabel,
+} from "@/lib/billing-shared";
+import { downloadInvoicePdf } from "@/lib/invoice-pdf";
+
+// "Mis facturas" (Fase 33): lo que el local le debe a Blend, lo que va del
+// mes, su tarifa y el historial con el comprobante PDF de cada factura. Solo
+// lectura: el pago lo registra Blend.
+export default function FacturacionClient() {
+  const [data, setData] = useState<MyBillingDTO | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiFetch<MyBillingDTO>("/api/admin/billing")
+      .then(setData)
+      .catch((err: ApiError) => setError(err.message));
+  }, []);
+
+  return (
+    <div>
+      <h2 className="mb-1 text-2xl font-bold text-navy-900">Mis facturas</h2>
+      <p className="mb-6 text-sm text-neutral-500">
+        Lo que Blend te cobra por el servicio: un precio por cada pedido aceptado
+        en el mes, según la escala de abajo.
+      </p>
+
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
+
+      {!data ? (
+        !error && <p className="text-neutral-500">Cargando...</p>
+      ) : !data.active && data.invoices.length === 0 ? (
+        <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-sm text-neutral-500 shadow-sm">
+          Todavía no tenés facturación activa con Blend.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div
+              className={
+                "rounded-2xl border p-5 shadow-sm " +
+                (data.balanceDue > 0
+                  ? "border-brand-200 bg-brand-50"
+                  : "border-neutral-200 bg-white")
+              }
+            >
+              <p className="text-xs uppercase tracking-wide text-neutral-400">Saldo a pagar</p>
+              <p
+                className={
+                  "mt-1 text-2xl font-bold " +
+                  (data.balanceDue > 0 ? "text-brand-700" : "text-neutral-900")
+                }
+              >
+                {formatCurrency(data.balanceDue)}
+              </p>
+              <p className="mt-0.5 text-xs text-neutral-400">
+                {data.pendingCount === 0
+                  ? "Estás al día"
+                  : `${data.pendingCount} factura${data.pendingCount === 1 ? "" : "s"} pendiente${data.pendingCount === 1 ? "" : "s"}`}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <p className="text-xs uppercase tracking-wide text-neutral-400">
+                {periodLabel(data.currentPeriod)}, a hoy
+              </p>
+              <p className="mt-1 text-2xl font-bold text-neutral-900">
+                {data.current ? formatCurrency(data.current.total) : "—"}
+              </p>
+              {data.current && (
+                <p className="mt-0.5 text-xs text-neutral-400">
+                  {data.current.orderCount} pedidos × {formatCurrency(data.current.pricePerOrder)}
+                </p>
+              )}
+            </div>
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <p className="text-xs uppercase tracking-wide text-neutral-400">Próxima factura</p>
+              <p className="mt-1 text-2xl font-bold text-neutral-900">
+                {data.nextInvoiceAt ? fmtDay(data.nextInvoiceAt) : "—"}
+              </p>
+            </div>
+          </div>
+
+          {data.balanceDue > 0 && data.paymentInfo && (
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-1 text-sm font-semibold text-navy-900">Cómo pagar</h3>
+              <p className="whitespace-pre-line text-sm text-neutral-700">{data.paymentInfo}</p>
+            </div>
+          )}
+
+          {data.tiers.length > 0 && (
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-3 text-sm font-semibold text-navy-900">Tu tarifa</h3>
+              <ul className="divide-y divide-neutral-100 text-sm">
+                {data.tiers.map((t, i) => {
+                  const reached = data.current?.tierMinOrders === t.minOrders;
+                  return (
+                    <li
+                      key={i}
+                      className={
+                        "flex justify-between py-2 " +
+                        (reached ? "font-semibold text-brand-700" : "text-neutral-700")
+                      }
+                    >
+                      <span>
+                        {tierRangeLabel(data.tiers, i)}
+                        {reached && " · tu tramo este mes"}
+                      </span>
+                      <span>{formatCurrency(t.pricePerOrder)} por pedido</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-xs text-neutral-400">
+                Todos los pedidos del mes se cobran al precio del tramo alcanzado. Se
+                cuentan los pedidos aceptados; los cancelados o rechazados no.
+              </p>
+            </div>
+          )}
+
+          <div>
+            <h3 className="mb-3 text-lg font-bold text-navy-900">Historial</h3>
+            {data.invoices.length === 0 ? (
+              <p className="text-sm text-neutral-400">
+                Todavía no tenés facturas. La primera sale el{" "}
+                {data.nextInvoiceAt ? fmtDay(data.nextInvoiceAt) : "mes que viene"}.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-neutral-200">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-neutral-50 text-neutral-500">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Período</th>
+                      <th className="px-4 py-3 font-medium">Pedidos</th>
+                      <th className="px-4 py-3 font-medium">Total</th>
+                      <th className="px-4 py-3 font-medium">Estado</th>
+                      <th className="px-4 py-3 font-medium"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {data.invoices.map((inv) => (
+                      <tr key={inv.id}>
+                        <td className="px-4 py-3 text-neutral-800">
+                          {periodLabel(inv.period)}
+                          <span className="block font-mono text-xs text-neutral-400">
+                            N° {String(inv.number).padStart(6, "0")}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-neutral-600">{inv.orderCount}</td>
+                        <td className="px-4 py-3 font-semibold text-neutral-900">
+                          {formatCurrency(inv.total)}
+                        </td>
+                        <td className="px-4 py-3">
+                          {inv.status === "PAID" ? (
+                            <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">
+                              Pagada
+                            </span>
+                          ) : isOverdue(inv) ? (
+                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                              Vencida
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                              Pendiente
+                            </span>
+                          )}
+                          <span className="mt-0.5 block text-xs text-neutral-400">
+                            {inv.status === "PAID" && inv.paidAt
+                              ? `${fmtDay(inv.paidAt)}${
+                                  inv.paymentMethod
+                                    ? ` · ${INVOICE_PAYMENT_METHOD_LABELS[inv.paymentMethod]}`
+                                    : ""
+                                }`
+                              : `Vence ${fmtDay(inv.dueAt)}`}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            onClick={() => downloadInvoicePdf(inv, data.paymentInfo)}
+                            className="text-xs font-semibold text-brand-700 hover:underline"
+                          >
+                            Comprobante PDF
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

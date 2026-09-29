@@ -2820,7 +2820,7 @@ Mercado Pago y Transferencia bancaria, nada más.
 - **Pendiente del usuario:** cambiar la URL del webhook en el panel de Mercado Pago a `https://blendpanel.vercel.app/api/webhooks/mercadopago`.
 - Idea a futuro: dominio propio (`blend.com.ar` o similar) antes de imprimir QR definitivos.
 
-### PENDIENTE URGENTE: webhook de Mercado Pago (2026-09-21)
+### Webhook de Mercado Pago (2026-09-21) — delegado a Valen, avisado el 2026-09-29, fuera de pendientes
 - El dominio viejo `rowlys.vercel.app` ya no existe (404). El webhook de MP todavía apunta ahí, así que **los pagos con MP no se confirman** hasta cambiarlo.
 - Lo tiene que hacer **Valen** (la app "Rowlys", id `1743825793784377`, está en su cuenta de MP): https://www.mercadopago.com.ar/developers/panel/app → app Rowlys → Webhooks → Configurar notificaciones → **Modo productivo** → URL `https://blendpanel.vercel.app/api/webhooks/mercadopago`, evento "Pagos (legacy)" → Guardar → Simular notificación (debe dar 200).
 - Si MP regenera la "Clave secreta", actualizar `MP_WEBHOOK_SECRET` en Vercel (Production) y redeployar.
@@ -2853,3 +2853,43 @@ De paso se corrigió un bug real: "Ventas por categoría" no sumaba el precio de
 El usuario aclaró explícitamente: **Blend es la marca/SaaS** (lo que vende), **Rowlys es un cliente/tenant** — el primero, usado para probar. **Esta semana (semana del 2026-09-23) arranca la producción real de Blend en Rowlys**, deja de ser un tenant de prueba.
 
 Se hizo un barrido de textos "Rowlys" fijos que podían aparecer en el storefront/panel de CUALQUIER local nuevo (ver commits del 2026-09-23: título de pestaña, header del menú, comanda, íconos PWA, defaults de Settings.storeName). Quedó pendiente, a propósito, un caso: **la home del sitio (`/`, `src/app/page.tsx`) sigue mostrando "Rowlys" a mano** como si fuera la marca del sitio entero — decisión deliberada de una fase anterior ("single-tenant a propósito, sin listar locales"), documentada en el código, pendiente de resolver junto con el rediseño de portada/login de Blend que se había empezado a discutir (logo sin elegir, estilo de portada sin definir, ver "Blend rebrand UI" en memoria de Claude).
+
+## WhatsApp automático: DESCARTADO (2026-09-23)
+El usuario decidió no hacerlo: obligaría a cada local a tener dos números de WhatsApp (el número de la API de Meta no se puede usar a la vez en la app). Los avisos de estado ya los cubren las notificaciones push (Fase 30). No volver a proponerlo.
+
+## Super-admin: credenciales nuevas (2026-09-29)
+- Las credenciales anotadas antes (`EVO`) solo andaban en local; producción las rechazaba. Se reemplazaron: **usuario `BLENDPANEL`** (la contraseña la tiene el usuario, no se anota; en Vercel solo está su hash bcrypt).
+- `ADMIN_USERNAME` y `ADMIN_PASSWORD_HASH` quedaron como tipo "encrypted" (no "sensitive"), Production, cargadas y verificadas por la API de Vercel.
+- **Gotchas encontrados (importante):**
+  1. `vercel env add` (CLI 61) con el valor por stdin puede guardar la variable VACÍA (el valor contesta un prompt). Usar `--value`, o mejor la API (`npx vercel api`), y verificar con `GET /v1/projects/<id>/env/<envId>` (devuelve el valor descifrado si no es sensitive).
+  2. **"Redeploy" (CLI o dashboard) NO tomó las variables nuevas** después de borrar y recrear una env var — siguió diciendo "El servidor no tiene configurado el super-admin". Lo que funcionó: un deploy NUEVO (`vercel deploy --prod`) desde un `git worktree` limpio del commit publicado (para no subir cambios sin commitear del working tree).
+  3. El build puede fallar de forma intermitente por `next/font/google` ("Cannot read properties of null (reading '1')" en `storefront-font-loaders.ts`) cuando Google Fonts no responde: reintentar. Pendiente evaluar autohostear las 8 fuentes con `next/font/local`.
+- `BLOB_READ_WRITE_TOKEN` figura "Needs Attention" en Vercel (recomienda marcarla Sensitive); no rompe nada.
+
+## Fase 33 — Facturación de Blend a los locales (HECHA, 2026-09-23/29)
+
+Blend les cobra a los locales (Rowlys, Marbet, ...) por el servicio. **Marbet** es un local cliente (aparece en la foto de referencia del usuario, dashboard de /admin de Marbet).
+
+**Decisiones del usuario (2026-09-23):**
+- **Precio por pedido según tramo**: todos los pedidos del mes se cobran al precio del tramo alcanzado (ej. 0→$100, 301→$80: 650 pedidos = 650 × $80). Ojo: genera "salto" (300 pedidos = $30.000 pero 301 = $24.080); se le aclaró, eligió igual esta opción.
+- **Escala general + excepción por local** (escala propia que reemplaza entera a la general).
+- **Cuentan todos los pedidos aceptados** (CONFIRMED/IN_PROGRESS/READY/DELIVERED), online y cargados a mano; no cancelados/rechazados/pendientes.
+- **El pago lo marca Blend a mano** en el super-admin (fecha, medio, nota). Nada de cobro automático por MP.
+- Comprobante PDF = "resumen de cuenta, no válido como factura fiscal" (no AFIP).
+- Blend no manda mails: "le llega" = aparece en el panel del local.
+- Referencia visual del usuario: en el dashboard `/admin` del local, una columna a la IZQUIERDA con "Mis facturas", monto ($0,00), botón "Ver facturas" y "Próxima factura 01/10/2026".
+
+**Diseño implementado:**
+- Schema (NO pusheado a la base todavía — `prisma db push` pendiente, pedir OK al usuario antes, es la base real de Neon): `Tenant.billingStartsAt` (null = no se le factura; si tiene fecha, se cobran pedidos desde ese día → sirve de período de prueba), `BillingTier` (tenantId null = general), `Invoice` (snapshot: orderCount, tierMinOrders, pricePerOrder, total; status PENDING/PAID; issuedAt = día 1 del mes siguiente; dueAt = issuedAt + dueDays; paidAt/paymentMethod/paymentNote; `@@unique([tenantId, period])`, period "YYYY-MM" en horario AR), `BillingSettings` (fila "default": dueDays=10, paymentInfo = texto "cómo pagarle a Blend").
+- **Sin cron**: `ensureInvoices()` (`src/lib/billing.ts`) genera las facturas faltantes de meses ya cerrados cada vez que se abre una pantalla de facturación (super-admin o local). Idempotente por el unique.
+- `src/lib/billing.ts` (server), `src/lib/billing-shared.ts` (tipos/labels cliente), `src/lib/invoice-pdf.ts` (PDF A4 con jsPDF).
+- APIs: `/api/blend-admin/billing` (GET/PUT escala general + dueDays + paymentInfo), `/api/blend-admin/billing/invoices` (GET todas + estimado del mes por local + KPIs), `/api/blend-admin/billing/invoices/[id]` (PATCH action pay/unpay/recalculate), `/api/blend-admin/tenants/[id]/billing` (GET/PUT facturar desde + escala propia), `/api/admin/billing` (GET "Mis facturas" del local).
+- UI hecha: `/blend-admin/facturacion` (link "Facturación" en BlendAdminHeader; KPIs por cobrar/vencido/mes pasado/mes en curso, editor de escala, datos de pago, estimado por local, tabla con filtros), sección "Facturación" en la ficha del local (`tenant-billing-section.tsx`), componentes `BillingTierEditor` y `BlendInvoicesTable`, página del local `/admin/facturacion` (saldo, mes a hoy, próxima factura, cómo pagar, tu tarifa, historial + PDF).
+- `tsc` limpio al pausar.
+
+**Estado 2026-09-29:** terminada y publicada.
+- Tarjeta "Mis facturas" en el dashboard del local (`dashboard-client.tsx`, columna izquierda, solo si el local tiene facturación activa o facturas).
+- `prisma db push` aplicado en Neon (100% aditivo: 3 tablas + `Tenant.billingStartsAt`), verificado con `migrate diff --exit-code`.
+- Probado: 14 casos de lógica (tramos, cortes de mes AR, cambio de año, validación de escala), rutas y páginas en modo lectura contra la base real, seguridad (una sesión de local da 401 en las rutas de facturación de Blend) y render de los 2 PDFs (pendiente/pagada). NO se probó el circuito con escritura (crear factura/marcar pagada) contra la base real: el clasificador de permisos bloqueó crear un local de prueba en producción. Se prueba con el primer uso real.
+- **Pendiente del usuario:** cargar la escala real (Facturación → Escala general) y los datos para pagarle a Blend, y activar "Facturarle a este local" con fecha de inicio en Rowlys y Marbet. Hasta entonces ningún local ve nada nuevo.
+- Nota: jsPDF en Node (`jspdf.node`) guarda el PDF en el cwd con `doc.save()` — útil para probar el render fuera del navegador (hacerlo desde una carpeta temporal).

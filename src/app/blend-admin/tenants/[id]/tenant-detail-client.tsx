@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import BlendAdminHeader from "@/components/BlendAdminHeader";
+import TenantBillingSection from "./tenant-billing-section";
 
 interface TenantUser {
   id: string;
@@ -307,6 +308,8 @@ export default function TenantDetailClient({
                 </button>
               </div>
             </div>
+
+            <TenantBillingSection tenantId={tenant.id} />
 
             <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
               <h3 className="mb-4 text-lg font-bold text-navy-900">

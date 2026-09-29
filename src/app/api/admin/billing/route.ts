@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireTenantId } from "@/lib/tenant";
+import {
+  computeCharge,
+  ensureInvoices,
+  getBillingSettings,
+  getEffectiveTiers,
+  periodBounds,
+  periodOf,
+  serializeInvoice,
+} from "@/lib/billing";
+
+export const dynamic = "force-dynamic";
+
+// "Mis facturas" del local (Fase 33): lo que le debe a Blend, lo que va del
+// mes, la fecha de la próxima factura, su escala y el historial. Solo
+// lectura — el pago lo registra Blend desde el super-admin.
+export async function GET(request: Request) {
+  const tenantId = requireTenantId(request);
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { id: true, billingStartsAt: true },
+  });
+  if (!tenant) {
+    return NextResponse.json({ error: "El local no existe." }, { status: 404 });
+  }
+
+  // Local sin facturación activada: igual puede tener facturas viejas.
+  if (tenant.billingStartsAt) await ensureInvoices(tenant.id);
+
+  const currentPeriod = periodOf(new Date());
+  const [invoices, settings, { tiers }, current] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { tenantId },
+      orderBy: { period: "desc" },
+      include: { tenant: { select: { name: true, slug: true } } },
+    }),
+    getBillingSettings(),
+    getEffectiveTiers(tenantId),
+    tenant.billingStartsAt ? computeCharge(tenant, currentPeriod) : null,
+  ]);
+
+  const rows = invoices.map(serializeInvoice);
+  const pending = rows.filter((i) => i.status === "PENDING");
+
+  return NextResponse.json({
+    active: !!tenant.billingStartsAt,
+    balanceDue: pending.reduce((s, i) => s + i.total, 0),
+    pendingCount: pending.length,
+    currentPeriod,
+    current,
+    // La factura del mes en curso sale el día 1 del mes siguiente.
+    nextInvoiceAt: tenant.billingStartsAt
+      ? periodBounds(currentPeriod).end.toISOString()
+      : null,
+    tiers,
+    paymentInfo: settings.paymentInfo,
+    invoices: rows,
+  });
+}
