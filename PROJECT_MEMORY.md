@@ -2894,6 +2894,8 @@ Blend les cobra a los locales (Rowlys, Marbet, ...) por el servicio. **Marbet** 
 - BLEND PLUS $110.000 — hasta 2.000
 - BLEND ENTERPRISE $135.000 — más de 2.000
 
+**Prueba gratuita / activar / desactivar (2026-09-29, commit `47f3c84`):** mismo campo `Tenant.billingStartsAt`, sin cambio de schema. null = Sin facturación; fecha futura = Prueba gratuita (en la UI "gratis hasta X" = billingStartsAt − 1 día; se guarda el día siguiente a las 00:00 AR); fecha pasada = Facturando. `billingState()` en `billing-shared.ts`. Columna "Facturación" en el dashboard del super-admin (`BillingStateBadge`). La prueba termina sola. Si termina a mitad de mes, ese mes se cobra el abono completo del plan que den los pedidos desde esa fecha (pendiente confirmar con el usuario si prefiere prorratear o arrancar el mes siguiente).
+
 **Estado 2026-09-29:** terminada y publicada.
 - Tarjeta "Mis facturas" en el dashboard del local (`dashboard-client.tsx`, columna izquierda, solo si el local tiene facturación activa o facturas).
 - `prisma db push` aplicado en Neon (100% aditivo: 3 tablas + `Tenant.billingStartsAt`), verificado con `migrate diff --exit-code`.
