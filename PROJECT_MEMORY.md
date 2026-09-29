@@ -2863,8 +2863,10 @@ El usuario decidió no hacerlo: obligaría a cada local a tener dos números de 
 - **Gotchas encontrados (importante):**
   1. `vercel env add` (CLI 61) con el valor por stdin puede guardar la variable VACÍA (el valor contesta un prompt). Usar `--value`, o mejor la API (`npx vercel api`), y verificar con `GET /v1/projects/<id>/env/<envId>` (devuelve el valor descifrado si no es sensitive).
   2. **"Redeploy" (CLI o dashboard) NO tomó las variables nuevas** después de borrar y recrear una env var — siguió diciendo "El servidor no tiene configurado el super-admin". Lo que funcionó: un deploy NUEVO (`vercel deploy --prod`) desde un `git worktree` limpio del commit publicado (para no subir cambios sin commitear del working tree).
-  3. El build puede fallar de forma intermitente por `next/font/google` ("Cannot read properties of null (reading '1')" en `storefront-font-loaders.ts`) cuando Google Fonts no responde: reintentar. Pendiente evaluar autohostear las 8 fuentes con `next/font/local`.
-- `BLOB_READ_WRITE_TOKEN` figura "Needs Attention" en Vercel (recomienda marcarla Sensitive); no rompe nada.
+  3. El build fallaba de forma intermitente por `next/font/google` ("Cannot read properties of null (reading '1')") cuando Google Fonts no respondía. **Resuelto (commit `8156902`):** las 8 tipografías de la carta (23 .woff2, subset latin, @fontsource 5.3.0, OFL) están en `src/lib/fonts/storefront` y se cargan con `next/font/local`.
+- `BLOB_READ_WRITE_TOKEN` pasó a "Sensitive" (Production + Preview; sacada de Development, que en local no la usa — `blob.ts` guarda en `public/uploads/` sin token). Mismo valor, sin cambios en las fotos.
+- `.env.local` (local, no se commitea) actualizado a `BLENDPANEL` + hash con los `$` escapados como `\$`.
+- **GitHub:** el 2026-09-29 el Git Credential Manager dejó de tener sesión (`git push` pide login interactivo, que Claude no puede hacer). Mientras tanto se publica con `vercel deploy --prod` desde worktree limpio. El usuario tiene que correr `git push` una vez en su terminal para volver a loguearse; ahí se suben los commits pendientes.
 
 ## Fase 33 — Facturación de Blend a los locales (HECHA, 2026-09-23/29)
 
