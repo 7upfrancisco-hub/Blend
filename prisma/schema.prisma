@@ -37,9 +37,9 @@ model Tenant {
   coupons        Coupon[]
   discounts      Discount[]
   deliveryZones  DeliveryZone[]
-  // Facturación de Blend al local (Fase 33). null = todavía no se le cobra
-  // (local de prueba, período gratis): no se le genera ninguna factura. Si
-  // tiene fecha, se facturan los pedidos desde ese día en adelante.
+  // Facturación de Blend al local (Fase 33). null = sin facturación. Si tiene
+  // fecha, siempre es el día 1 de un mes (00:00 AR): se factura por meses
+  // completos desde ese mes; si es futura, hasta entonces es prueba gratuita.
   billingStartsAt DateTime?
   // Escala propia del local; si no tiene ninguna fila, usa la general.
   billingTiers   BillingTier[]

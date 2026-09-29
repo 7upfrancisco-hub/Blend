@@ -13,7 +13,7 @@ import {
   isOverdue,
   periodLabel,
 } from "@/lib/billing-shared";
-import { downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { downloadInvoiceReport } from "@/lib/invoice-pdf";
 
 // Tabla de facturas del super-admin (Fase 33), con las acciones de cobro.
 // Se usa en /blend-admin/facturacion (todas, con columna Local) y en la
@@ -153,6 +153,23 @@ export default function BlendInvoicesTable({
 }) {
   const [payingId, setPayingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pdfId, setPdfId] = useState<string | null>(null);
+
+  async function downloadPdf(inv: InvoiceDTO) {
+    setPdfId(inv.id);
+    setError(null);
+    try {
+      await downloadInvoiceReport(
+        inv,
+        paymentInfo,
+        `/api/blend-admin/billing/invoices/${inv.id}/orders`
+      );
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setPdfId(null);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
 
   async function act(inv: InvoiceDTO, action: "unpay" | "recalculate") {
@@ -271,10 +288,12 @@ export default function BlendInvoicesTable({
                         </button>
                       )}
                       <button
-                        onClick={() => downloadInvoicePdf(inv, paymentInfo)}
-                        className="text-navy-700 hover:underline"
+                        onClick={() => downloadPdf(inv)}
+                        disabled={pdfId === inv.id}
+                        title="Comprobante + detalle de pedidos procesados"
+                        className="text-navy-700 hover:underline disabled:opacity-50"
                       >
-                        PDF
+                        {pdfId === inv.id ? "Generando..." : "PDF"}
                       </button>
                     </div>
                   </td>

@@ -144,6 +144,60 @@ export function pickTier(tiers: Tier[], orderCount: number): Tier | null {
 
 // --- Cuenta de un mes -------------------------------------------------------
 
+// La facturación va siempre por meses calendario completos (del 1 al último
+// día). Cualquier fecha de inicio se lleva al día 1 del mes (si ya es día 1)
+// o del mes siguiente: los días sueltos antes de ese día 1 son gratis.
+export function normalizeBillingStart(d: Date): Date {
+  const period = periodOf(d);
+  const { start } = periodBounds(period);
+  return d.getTime() === start.getTime() ? start : periodBounds(addMonths(period, 1)).start;
+}
+
+// Primer mes que se le factura al local ("YYYY-MM"), o null si no tiene
+// facturación.
+export function firstBillablePeriod(billingStartsAt: Date | null): string | null {
+  return billingStartsAt ? periodOf(normalizeBillingStart(billingStartsAt)) : null;
+}
+
+export function isBillablePeriod(billingStartsAt: Date | null, period: string): boolean {
+  const first = firstBillablePeriod(billingStartsAt);
+  return first !== null && period >= first;
+}
+
+// Pedidos que cuentan para la factura de un mes: los aceptados por el local
+// (ni pendientes, ni cancelados/rechazados) creados dentro del mes.
+export function billableOrdersWhere(tenantId: string, period: string) {
+  const { start, end } = periodBounds(period);
+  return {
+    tenantId,
+    status: { in: BILLABLE_STATUSES },
+    createdAt: { gte: start, lt: end },
+  };
+}
+
+// Detalle de los pedidos procesados de una factura (para el informe PDF).
+export async function listBillableOrders(tenantId: string, period: string) {
+  const rows = await prisma.order.findMany({
+    where: billableOrdersWhere(tenantId, period),
+    orderBy: { createdAt: "asc" },
+    select: {
+      number: true,
+      createdAt: true,
+      orderType: true,
+      customerFirstName: true,
+      customerLastName: true,
+      total: true,
+    },
+  });
+  return rows.map((o) => ({
+    number: o.number,
+    createdAt: o.createdAt.toISOString(),
+    orderType: o.orderType,
+    customer: `${o.customerFirstName} ${o.customerLastName}`.trim(),
+    total: o.total,
+  }));
+}
+
 export interface PeriodCharge {
   period: string;
   orderCount: number;
@@ -163,24 +217,13 @@ export async function computeCharge(
   const effective = tiers ?? (await getEffectiveTiers(tenant.id)).tiers;
   if (effective.length === 0) return null;
 
-  const { start, end } = periodBounds(period);
-  // Todavía en prueba gratuita durante todo este mes: no se le cobra nada.
-  if (tenant.billingStartsAt && tenant.billingStartsAt >= end) return null;
-  const from =
-    tenant.billingStartsAt && tenant.billingStartsAt > start
-      ? tenant.billingStartsAt
-      : start;
+  // Se factura por meses completos: un mes que arranca antes del primer mes
+  // facturable (prueba gratuita, o local sin facturación) no se cobra.
+  if (!isBillablePeriod(tenant.billingStartsAt, period)) return null;
 
-  const orderCount =
-    from >= end
-      ? 0
-      : await prisma.order.count({
-          where: {
-            tenantId: tenant.id,
-            status: { in: BILLABLE_STATUSES },
-            createdAt: { gte: from, lt: end },
-          },
-        });
+  const orderCount = await prisma.order.count({
+    where: billableOrdersWhere(tenant.id, period),
+  });
 
   const tier = pickTier(effective, orderCount);
   if (!tier) return null;
@@ -226,7 +269,7 @@ export async function ensureInvoices(tenantId?: string): Promise<void> {
 
   for (const t of tenants) {
     const have = new Set(t.invoices.map((i) => i.period));
-    const first = periodOf(t.billingStartsAt!);
+    const first = firstBillablePeriod(t.billingStartsAt)!;
     let tiers: Tier[] | undefined;
 
     for (let p = first; p <= lastClosed; p = addMonths(p, 1)) {

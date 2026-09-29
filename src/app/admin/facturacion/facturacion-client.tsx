@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import {
+  type InvoiceDTO,
   type MyBillingDTO,
   billingState,
   INVOICE_PAYMENT_METHOD_LABELS,
@@ -12,7 +13,7 @@ import {
   periodLabel,
   planRangeLabel,
 } from "@/lib/billing-shared";
-import { downloadInvoicePdf } from "@/lib/invoice-pdf";
+import { downloadInvoiceReport } from "@/lib/invoice-pdf";
 
 // "Mis facturas" (Fase 33): lo que el local le debe a Blend, lo que va del
 // mes, su tarifa y el historial con el comprobante PDF de cada factura. Solo
@@ -20,6 +21,18 @@ import { downloadInvoicePdf } from "@/lib/invoice-pdf";
 export default function FacturacionClient() {
   const [data, setData] = useState<MyBillingDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pdfId, setPdfId] = useState<string | null>(null);
+
+  async function downloadPdf(inv: InvoiceDTO, paymentInfo: string | null) {
+    setPdfId(inv.id);
+    try {
+      await downloadInvoiceReport(inv, paymentInfo, `/api/admin/billing/invoices/${inv.id}/orders`);
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setPdfId(null);
+    }
+  }
 
   useEffect(() => {
     apiFetch<MyBillingDTO>("/api/admin/billing")
@@ -205,10 +218,11 @@ export default function FacturacionClient() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <button
-                            onClick={() => downloadInvoicePdf(inv, data.paymentInfo)}
-                            className="text-xs font-semibold text-brand-700 hover:underline"
+                            onClick={() => downloadPdf(inv, data.paymentInfo)}
+                            disabled={pdfId === inv.id}
+                            className="text-xs font-semibold text-brand-700 hover:underline disabled:opacity-50"
                           >
-                            Comprobante PDF
+                            {pdfId === inv.id ? "Generando..." : "Informe PDF"}
                           </button>
                         </td>
                       </tr>

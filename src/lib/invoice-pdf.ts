@@ -1,6 +1,11 @@
 import { jsPDF } from "jspdf";
+// Import por efecto: parchea jsPDF.prototype.autoTable (mismo criterio que
+// pdf-report.ts).
+import "jspdf-autotable";
 import { formatCurrency } from "@/types";
+import { apiFetch } from "@/lib/api-client";
 import {
+  type BillableOrderDTO,
   type InvoiceDTO,
   INVOICE_PAYMENT_METHOD_LABELS,
   fmtDay,
@@ -9,10 +14,18 @@ import {
   planLimitLabel,
 } from "@/lib/billing-shared";
 
-// Comprobante en PDF de una factura de Blend a un local (Fase 33). Mismo
-// estilo que pdf-report.ts (navy, helvetica), pero en A4 vertical. Es un
-// resumen de cuenta, NO una factura fiscal — lo aclara el propio pie.
-// Solo corre en el navegador.
+// Comprobante + informe en PDF de una factura de Blend a un local (Fase 33).
+// Página 1: el comprobante (plan, total, estado, cómo pagar). Después: el
+// detalle de los pedidos procesados del mes que se contaron. Mismo estilo que
+// pdf-report.ts (navy, helvetica), en A4 vertical. Es un resumen de cuenta,
+// NO una factura fiscal (la del monotributo la maneja Blend aparte) — lo
+// aclara el propio pie. Solo corre en el navegador.
+
+type AutoTableDoc = jsPDF & {
+  autoTable: (options: Record<string, unknown>) => void;
+};
+
+const AR_TZ = "America/Argentina/Buenos_Aires";
 
 const NAVY: [number, number, number] = [30, 41, 59];
 const BRAND: [number, number, number] = [179, 41, 27];
@@ -25,10 +38,14 @@ function money(n: number): string {
   return formatCurrency(n).replace(/\s/g, " ");
 }
 
-export function downloadInvoicePdf(inv: InvoiceDTO, paymentInfo?: string | null): void {
+export function downloadInvoicePdf(
+  inv: InvoiceDTO,
+  paymentInfo: string | null | undefined,
+  orders: BillableOrderDTO[]
+): void {
   if (typeof window === "undefined") return;
 
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const doc = new jsPDF({ unit: "pt", format: "a4" }) as AutoTableDoc;
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const M = 48;
@@ -150,15 +167,99 @@ export function downloadInvoicePdf(inv: InvoiceDTO, paymentInfo?: string | null)
     doc.text(doc.splitTextToSize(paymentInfo.trim(), right - M), M, y + 16);
   }
 
-  // Pie
+  // Detalle de pedidos procesados (desde la página 2)
+  doc.addPage();
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(...NAVY);
+  doc.text("Detalle de pedidos procesados", M, 60);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(150, 150, 150);
+  doc.setFontSize(9.5);
+  doc.setTextColor(...MUTED);
   doc.text(
-    "Resumen de cuenta del servicio Blend. No válido como factura fiscal.",
+    `${inv.tenantName} - ${periodLabel(inv.period)} - ${orders.length.toLocaleString("es-AR")} pedidos aceptados - Plan ${inv.planName}`,
     M,
-    pageH - 32
+    76
   );
 
+  const fmtDate = (iso: string) =>
+    new Date(iso).toLocaleDateString("es-AR", {
+      timeZone: AR_TZ,
+      day: "2-digit",
+      month: "2-digit",
+    });
+  const fmtTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString("es-AR", {
+      timeZone: AR_TZ,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+
+  doc.autoTable({
+    head: [
+      ["N°", "Fecha", "Hora", "Canal", "Cliente", { content: "Total", styles: { halign: "right" } }],
+    ],
+    body: orders.map((o) => [
+      String(o.number),
+      fmtDate(o.createdAt),
+      fmtTime(o.createdAt),
+      o.orderType === "DELIVERY" ? "Envío" : "Retiro",
+      o.customer,
+      money(o.total),
+    ]),
+    startY: 90,
+    margin: { top: 48, left: M, right: M, bottom: 48 },
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 4,
+      lineColor: LINE,
+      lineWidth: 0.5,
+      textColor: [40, 40, 40],
+    },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [248, 248, 247] },
+    columnStyles: {
+      0: { cellWidth: 55 },
+      1: { cellWidth: 50 },
+      2: { cellWidth: 45 },
+      3: { cellWidth: 55 },
+      5: { cellWidth: 80, halign: "right" },
+    },
+  });
+
+  if (orders.length === 0) {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text("No hubo pedidos aceptados en el mes.", M, 130);
+  }
+
+  // Pie en todas las páginas
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(150, 150, 150);
+    doc.text(
+      `Blend - ${invoiceNumberLabel(inv.number)} - Resumen de cuenta del servicio. No válido como factura fiscal.`,
+      M,
+      pageH - 28
+    );
+    doc.text(`Página ${p} de ${pages}`, right, pageH - 28, { align: "right" });
+  }
+
   doc.save(`blend-${inv.tenantSlug}-${inv.period}.pdf`);
+}
+
+// Trae el detalle de pedidos de la factura y descarga el PDF. `ordersUrl`
+// cambia según quién lo pide: el super-admin o el propio local.
+export async function downloadInvoiceReport(
+  inv: InvoiceDTO,
+  paymentInfo: string | null | undefined,
+  ordersUrl: string
+): Promise<void> {
+  const orders = await apiFetch<BillableOrderDTO[]>(ordersUrl);
+  downloadInvoicePdf(inv, paymentInfo, orders);
 }

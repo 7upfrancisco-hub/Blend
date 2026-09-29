@@ -137,3 +137,12 @@ export interface MyBillingDTO {
   paymentInfo: string | null;
   invoices: InvoiceDTO[];
 }
+
+// Un pedido del detalle de una factura (informe PDF).
+export interface BillableOrderDTO {
+  number: number;
+  createdAt: string;
+  orderType: "PICKUP" | "DELIVERY";
+  customer: string;
+  total: number;
+}

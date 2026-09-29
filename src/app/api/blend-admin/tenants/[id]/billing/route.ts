@@ -6,6 +6,7 @@ import {
   ensureInvoices,
   getCustomTiers,
   getGeneralTiers,
+  normalizeBillingStart,
   periodOf,
   replaceTiers,
   serializeInvoice,
@@ -52,7 +53,8 @@ export async function GET(
 }
 
 const putSchema = z.object({
-  // "YYYY-MM-DD" o null para dejar de facturarle (no borra facturas ya emitidas).
+  // "YYYY-MM-DD" (se lleva al día 1 del mes, o del siguiente si no es día 1)
+  // o null para dejar de facturarle (no borra facturas ya emitidas).
   billingStartsAt: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.")
@@ -81,9 +83,10 @@ export async function PUT(
   await prisma.tenant.update({
     where: { id: params.id },
     data: {
-      // Medianoche de Argentina de ese día.
+      // Se factura por meses completos: se guarda el día 1 del mes (00:00 de
+      // Argentina) desde el que se cobra.
       billingStartsAt: billingStartsAt
-        ? new Date(`${billingStartsAt}T00:00:00-03:00`)
+        ? normalizeBillingStart(new Date(`${billingStartsAt}T00:00:00-03:00`))
         : null,
     },
   });

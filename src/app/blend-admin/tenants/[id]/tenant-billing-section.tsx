@@ -14,6 +14,7 @@ import {
   type InvoiceDTO,
   type TierDTO,
   billingState,
+  periodLabel,
   planRangeLabel,
 } from "@/lib/billing-shared";
 
@@ -31,20 +32,30 @@ interface TenantBilling {
 
 type Mode = "off" | "trial" | "active";
 
-function toDateInput(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-  });
+// Meses como "YYYY-MM", en horario de Argentina. La facturación va siempre
+// por meses completos, así que la prueba y el inicio se eligen por mes.
+function monthOf(iso: string): string {
+  return new Date(iso)
+    .toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
+    .slice(0, 7);
 }
 
-function todayInput(): string {
-  return toDateInput(new Date().toISOString());
+function addMonthsYM(ym: string, delta: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-// Suma días a un "YYYY-MM-DD" (sin pasar por zona horaria).
-function addDays(ymd: string, days: number): string {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+// La factura de un mes sale el día 1 del mes siguiente: "01/11/2026".
+function invoiceDateOf(ym: string): string {
+  const [y, m] = addMonthsYM(ym, 1).split("-");
+  return `01/${m}/${y}`;
+}
+
+// Opciones del selector: un año para atrás y dos para adelante.
+function monthOptions(): string[] {
+  const now = monthOf(new Date().toISOString());
+  return Array.from({ length: 37 }, (_, i) => addMonthsYM(now, i - 12));
 }
 
 export default function TenantBillingSection({ tenantId }: { tenantId: string }) {
@@ -53,9 +64,10 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
   const [error, setError] = useState<string | null>(null);
 
   const [mode, setMode] = useState<Mode>("off");
-  // "trial": último día gratis (inclusive); "active": primer día que se cobra.
+  // "trial": último mes gratis (inclusive); "active": primer mes que se cobra.
   const [trialUntil, setTrialUntil] = useState("");
   const [startsAt, setStartsAt] = useState("");
+  const thisMonth = monthOf(new Date().toISOString());
   const [useCustom, setUseCustom] = useState(false);
   const [tiers, setTiers] = useState<TierDraft[]>([]);
   const [saving, setSaving] = useState(false);
@@ -67,8 +79,8 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
         setData(d);
         const state = billingState(d.billingStartsAt);
         setMode(state.kind);
-        setTrialUntil(state.kind === "trial" ? toDateInput(state.until) : "");
-        setStartsAt(state.kind === "active" ? toDateInput(state.since) : "");
+        setTrialUntil(state.kind === "trial" ? monthOf(state.until) : "");
+        setStartsAt(state.kind === "active" ? monthOf(state.since) : "");
         setUseCustom(!!d.customTiers);
         setTiers(tiersToDraft(d.customTiers ?? d.generalTiers));
       })
@@ -91,9 +103,14 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
       await apiFetch(`/api/blend-admin/tenants/${tenantId}/billing`, {
         method: "PUT",
         body: JSON.stringify({
-          // La prueba termina el día elegido: se cobra desde el día siguiente.
+          // La prueba cubre hasta el último día del mes elegido: se cobra
+          // desde el día 1 del mes siguiente.
           billingStartsAt:
-            mode === "off" ? null : mode === "trial" ? addDays(trialUntil, 1) : startsAt,
+            mode === "off"
+              ? null
+              : mode === "trial"
+                ? `${addMonthsYM(trialUntil, 1)}-01`
+                : `${startsAt}-01`,
           customTiers: useCustom ? draftToTiers(tiers) : null,
         }),
       });
@@ -151,8 +168,8 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
                     type="button"
                     onClick={() => {
                       setMode(m);
-                      if (m === "trial" && !trialUntil) setTrialUntil(addDays(todayInput(), 30));
-                      if (m === "active" && !startsAt) setStartsAt(todayInput());
+                      if (m === "trial" && !trialUntil) setTrialUntil(thisMonth);
+                      if (m === "active" && !startsAt) setStartsAt(addMonthsYM(thisMonth, 1));
                     }}
                     className={
                       "rounded-lg border px-3 py-1.5 text-sm font-medium transition " +
@@ -174,45 +191,29 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
 
               {mode === "trial" && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-sm text-neutral-600">Gratis hasta el</label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="date"
-                      value={trialUntil}
-                      onChange={(e) => setTrialUntil(e.target.value)}
-                      className="w-44 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm focus:border-navy-500 focus:outline-none"
-                    />
-                    {[15, 30, 60].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setTrialUntil(addDays(todayInput(), d))}
-                        className="rounded-lg border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
-                      >
-                        {d} días
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-xs text-neutral-400">
-                    Hasta ese día no se le cobra nada. Desde el día siguiente
-                    empieza a facturarse solo, sin que tengas que hacer nada.
-                  </p>
+                  <label className="text-sm text-neutral-600">Gratis hasta fin de</label>
+                  <MonthSelect value={trialUntil} onChange={setTrialUntil} />
+                  {trialUntil && (
+                    <p className="text-xs text-neutral-400">
+                      No se le cobra nada hasta el último día de{" "}
+                      {periodLabel(trialUntil)}. Desde {periodLabel(addMonthsYM(trialUntil, 1))}{" "}
+                      se factura solo, sin que tengas que hacer nada: la primera
+                      factura sale el {invoiceDateOf(addMonthsYM(trialUntil, 1))}.
+                    </p>
+                  )}
                 </div>
               )}
 
               {mode === "active" && (
                 <div className="flex flex-col gap-1">
-                  <label className="text-sm text-neutral-600">Cobrar desde el</label>
-                  <input
-                    type="date"
-                    value={startsAt}
-                    onChange={(e) => setStartsAt(e.target.value)}
-                    className="w-44 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm focus:border-navy-500 focus:outline-none"
-                  />
-                  <p className="text-xs text-neutral-400">
-                    Cuentan los pedidos desde esa fecha. La factura de cada mes
-                    sale el día 1 del mes siguiente.
-                  </p>
+                  <label className="text-sm text-neutral-600">Facturar desde</label>
+                  <MonthSelect value={startsAt} onChange={setStartsAt} />
+                  {startsAt && (
+                    <p className="text-xs text-neutral-400">
+                      Se factura por mes completo (del 1 al último día). La
+                      factura de {periodLabel(startsAt)} sale el {invoiceDateOf(startsAt)}.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -278,5 +279,27 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
         </div>
       )}
     </div>
+  );
+}
+
+function MonthSelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-48 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm focus:border-navy-500 focus:outline-none"
+    >
+      {monthOptions().map((m) => (
+        <option key={m} value={m}>
+          {periodLabel(m)}
+        </option>
+      ))}
+    </select>
   );
 }

@@ -4,6 +4,7 @@ import { requireTenantId } from "@/lib/tenant";
 import {
   computeCharge,
   ensureInvoices,
+  firstBillablePeriod,
   getBillingSettings,
   getEffectiveTiers,
   periodBounds,
@@ -51,12 +52,12 @@ export async function GET(request: Request) {
     currentPeriod,
     current,
     billingStartsAt: tenant.billingStartsAt?.toISOString() ?? null,
-    // La primera factura pendiente de emitir: la del mes en curso, o si está
-    // en prueba gratuita, la del mes en que arranca a cobrarse. Sale el día 1
-    // del mes siguiente.
+    // La próxima factura a emitir: la del mes en curso, o si está en prueba
+    // gratuita, la del primer mes que se le cobra. Sale el día 1 del mes
+    // siguiente.
     nextInvoiceAt: tenant.billingStartsAt
       ? periodBounds(
-          [currentPeriod, periodOf(tenant.billingStartsAt)].sort()[1]
+          [currentPeriod, firstBillablePeriod(tenant.billingStartsAt)!].sort()[1]
         ).end.toISOString()
       : null,
     tiers,
