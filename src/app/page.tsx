@@ -1,7 +1,7 @@
 import Link from "next/link";
 import BlendLogo from "@/components/BlendLogo";
 import { formatCurrency } from "@/types";
-import { getGeneralTiers, type Tier } from "@/lib/billing";
+import { getGeneralTiers, pickTier, type Tier } from "@/lib/billing";
 import { planRangeLabel } from "@/lib/billing-shared";
 import { blendWhatsappLink } from "@/lib/blend-contact";
 
@@ -119,7 +119,10 @@ export default async function HomePage() {
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
               Tus clientes piden desde el celular, para retirar o con delivery. Vos los
               recibís en la cocina al instante, cobrás con Mercado Pago y ves cómo crece
-              tu local. <strong className="text-blend-navy">Sin comisiones por pedido.</strong>
+              tu local.{" "}
+              <strong className="text-blend-navy">
+                Sin porcentajes sobre el monto de tus ventas: un precio por rango de pedidos.
+              </strong>
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               {whatsapp ? (
@@ -198,8 +201,9 @@ export default async function HomePage() {
           <div className="mx-auto max-w-6xl px-5 py-20">
             <h2 className="text-3xl font-extrabold tracking-tight text-blend-navy">Planes</h2>
             <p className="mt-3 max-w-2xl text-slate-600">
-              Un abono mensual fijo según la cantidad de pedidos de tu local. Todos los
-              planes incluyen todas las funciones, y el plan se ajusta solo mes a mes.
+              Pagás según los pedidos que recibís en el mes. A fin de mes contamos tus
+              pedidos y te facturamos el plan que te corresponde: si vendés menos, pagás
+              menos. Todos los planes incluyen todas las funciones.
             </p>
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               {plans.map((p, i) => (
@@ -220,8 +224,10 @@ export default async function HomePage() {
                 </div>
               ))}
             </div>
-            <p className="mt-6 text-sm text-slate-500">
-              Precios en pesos argentinos. Se factura por mes calendario completo.
+            <PlanExamples plans={plans} />
+            <p className="mt-4 text-sm text-slate-500">
+              Precios en pesos argentinos. Se factura por mes calendario completo, del 1
+              al último día.
             </p>
           </div>
         </section>
@@ -268,6 +274,28 @@ export default async function HomePage() {
           </Link>
         </div>
       </footer>
+    </div>
+  );
+}
+
+// Ejemplo con los planes reales (no montos escritos a mano): cuánto pagaría
+// un local en un mes flojo y en uno fuerte.
+function PlanExamples({ plans }: { plans: Tier[] }) {
+  const examples = [190, 1000]
+    .map((orders) => ({ orders, plan: pickTier(plans, orders) }))
+    .filter((e): e is { orders: number; plan: Tier } => e.plan !== null);
+  if (examples.length === 0) return null;
+  return (
+    <div className="mt-8 rounded-2xl bg-blend-mist p-5 text-sm text-slate-700">
+      <p className="font-semibold text-blend-navy">Por ejemplo</p>
+      <ul className="mt-2 space-y-1">
+        {examples.map(({ orders, plan }) => (
+          <li key={orders}>
+            Un mes con <strong>{orders.toLocaleString("es-AR")} pedidos</strong> →{" "}
+            {plan.name}, <strong>{formatCurrency(plan.price)}</strong>.
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
