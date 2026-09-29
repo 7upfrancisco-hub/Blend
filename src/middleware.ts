@@ -11,6 +11,7 @@ import { TENANT_HEADER } from "@/lib/tenant";
 export const config = {
   matcher: [
     "/admin/:path*",
+    "/inicio",
     "/comanda/:path*",
     "/api/admin/:path*",
     "/api/orders/:path*",

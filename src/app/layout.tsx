@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { blendFont } from "@/lib/blend-font";
 
 // Título de respaldo para cualquier página sin el suyo propio (/admin,
 // /comanda, /login, /blend-admin, /) — Blend es la marca de la plataforma,
@@ -24,7 +25,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html lang="es" className={blendFont.variable}>
       <body>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         {children}

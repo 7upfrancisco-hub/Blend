@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AdminNav from "@/components/AdminNav";
 import LogoutButton from "@/components/LogoutButton";
+import BlendLogo from "@/components/BlendLogo";
 
 // Header compartido por el panel (/admin/*) y la comanda. La marca "Blend" y
 // los accesos Dashboard / Configuración / Cerrar sesión se ven IGUAL en las dos
@@ -24,9 +25,8 @@ export default function AdminHeader({
           <Link
             href="/admin"
             aria-label="Blend — ir al panel"
-            className="text-xl font-extrabold tracking-tight text-navy-800"
           >
-            Blend
+            <BlendLogo className="text-2xl" />
           </Link>
           {subtitle}
         </div>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import BlendLogo from "@/components/BlendLogo";
 
 // Login del super-admin de Blend — sistema aparte del login de cada tenant
 // (src/app/login). Misma UI, distinto endpoint/cookie/destino.
@@ -38,8 +39,10 @@ export default function LoginForm() {
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
       <div className="text-center">
-        <h1 className="text-2xl font-bold text-navy-800">Blend</h1>
-        <p className="text-sm text-neutral-500">Acceso de super-admin</p>
+        <h1>
+          <BlendLogo className="text-4xl" />
+        </h1>
+        <p className="mt-2 text-sm text-neutral-500">Acceso de super-admin</p>
       </div>
       <form
         onSubmit={handleSubmit}

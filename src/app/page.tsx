@@ -1,52 +1,310 @@
 import Link from "next/link";
-import ThemeToggle from "@/components/ThemeToggle";
-import StorefrontTheme from "@/components/StorefrontTheme";
-import InstallPwa from "@/components/InstallPwa";
-import { resolveTenantBySlug } from "@/lib/public-tenant";
+import BlendLogo from "@/components/BlendLogo";
+import { formatCurrency } from "@/types";
+import { getGeneralTiers, type Tier } from "@/lib/billing";
+import { planRangeLabel } from "@/lib/billing-shared";
+import { blendWhatsappLink } from "@/lib/blend-contact";
 
 export const dynamic = "force-dynamic";
 
-// Home todavía single-tenant a propósito (funcionalmente sigue apuntando al
-// tenant "rowlys" — /menu, /comanda y /admin abajo son SU carta y SU login,
-// vía los redirects de next.config.mjs): el directorio público de Blend con
-// todos los tenants activos es una fase aparte (Fase 26d en
-// PROJECT_MEMORY.md), no bloqueante para que cada local funcione bien en su
-// propio /<slug>/menu. Lo que sí se corrigió (2026-09-23): la marca que se
-// MUESTRA acá es "Blend" (el producto), no "Rowlys" (un cliente) — antes
-// decía "Rowlys" a secas, mezclando las dos cosas.
+// Portada de Blend (la plataforma, no un local): página comercial para
+// locales interesados + acceso "Ingresar" para los que ya son clientes. Los
+// planes salen de la escala general de facturación (Fase 33), así un cambio
+// de precio en el super-admin se refleja acá solo. Las cartas de cada local
+// viven en /<slug>/menu (y el viejo /menu sigue redirigiendo a Rowlys, ver
+// next.config.mjs) — la portada ya no linkea a ninguna en particular.
+
+const FEATURES = [
+  {
+    title: "Carta digital con tu marca",
+    text: "Tus productos con fotos, adicionales y stock, con los colores, la tipografía y la portada de tu local.",
+  },
+  {
+    title: "Pedidos para retirar o delivery",
+    text: "Tus clientes piden desde el celular, sin descargar nada. Con zonas de envío y tarifa por zona.",
+  },
+  {
+    title: "Comanda en vivo",
+    text: "Los pedidos llegan al instante a la cocina, con aviso sonoro e impresión automática del ticket.",
+  },
+  {
+    title: "Cobrás como quieras",
+    text: "Mercado Pago, transferencia o efectivo. Los pagos con Mercado Pago se confirman solos.",
+  },
+  {
+    title: "Seguimiento para el cliente",
+    text: "Cada cliente ve el estado de su pedido en tiempo real y recibe avisos en el celular.",
+  },
+  {
+    title: "Cupones y promociones",
+    text: "Códigos de descuento, 2x1, combos, descuentos por medio de pago y envío gratis.",
+  },
+  {
+    title: "Métricas y reportes",
+    text: "Ventas por día, productos más vendidos, clientes y cancelaciones. Todo exportable en PDF.",
+  },
+  {
+    title: "Tus clientes, tuyos",
+    text: "Base de clientes con historial de compras y direcciones, para volver a venderles.",
+  },
+  {
+    title: "Pedidos por teléfono también",
+    text: "Cargá a mano los pedidos del mostrador o del teléfono, y asigná repartidores.",
+  },
+];
+
+const STEPS = [
+  {
+    title: "Te damos de alta",
+    text: "Creamos tu local en Blend y te pasamos tu usuario.",
+  },
+  {
+    title: "Cargás tu carta",
+    text: "Productos, precios, fotos y horarios, desde tu panel.",
+  },
+  {
+    title: "Compartís tu link",
+    text: "En redes, WhatsApp o con un QR en el local. Y a recibir pedidos.",
+  },
+];
+
+async function loadPlans(): Promise<Tier[]> {
+  try {
+    return await getGeneralTiers();
+  } catch {
+    // Sin base no hay planes para mostrar, pero la portada tiene que andar.
+    return [];
+  }
+}
+
 export default async function HomePage() {
-  const tenant = await resolveTenantBySlug("rowlys");
+  const plans = await loadPlans();
+  const whatsapp = blendWhatsappLink("Hola! Quiero saber más sobre Blend para mi local.");
 
   return (
-    <StorefrontTheme tenantId={tenant?.id ?? ""}>
-      <div className="storefront">
-        <ThemeToggle />
-        <InstallPwa />
-        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-8 px-6 py-12">
-          <div className="text-center">
-            <h1 className="text-3xl font-bold text-accent">Blend</h1>
-            <p className="mt-2 text-muted">
-              Menú digital y pedidos para retiro o delivery
+    <div className="min-h-screen bg-white font-blend text-slate-700">
+      {/* Header */}
+      <header className="sticky top-0 z-20 border-b border-slate-100 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
+          <Link href="/" aria-label="Blend — inicio">
+            <BlendLogo className="text-2xl" />
+          </Link>
+          <nav className="flex items-center gap-1 text-sm font-medium sm:gap-2">
+            <a href="#funciones" className="hidden rounded-lg px-3 py-2 hover:bg-blend-mist sm:block">
+              Funciones
+            </a>
+            <a href="#planes" className="hidden rounded-lg px-3 py-2 hover:bg-blend-mist sm:block">
+              Planes
+            </a>
+            <Link
+              href="/login"
+              className="rounded-lg border border-blend-navy px-4 py-2 font-semibold text-blend-navy transition hover:bg-blend-navy hover:text-white"
+            >
+              Ingresar
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="bg-gradient-to-b from-blend-mist to-white">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 sm:py-24 lg:grid-cols-[1.1fr_0.9fr]">
+          <div>
+            <p className="mb-4 inline-block rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blend-red shadow-sm">
+              Para locales gastronómicos
+            </p>
+            <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-blend-navy sm:text-5xl">
+              Tu carta digital y tus pedidos, en un solo lugar.
+            </h1>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
+              Tus clientes piden desde el celular, para retirar o con delivery. Vos los
+              recibís en la cocina al instante, cobrás con Mercado Pago y ves cómo crece
+              tu local. <strong className="text-blend-navy">Sin comisiones por pedido.</strong>
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              {whatsapp ? (
+                <a
+                  href={whatsapp}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl bg-blend-red px-6 py-3.5 font-semibold text-white shadow-lg shadow-blend-red/20 transition hover:bg-blend-red-dark"
+                >
+                  Quiero Blend en mi local
+                </a>
+              ) : (
+                <a
+                  href="#planes"
+                  className="rounded-xl bg-blend-red px-6 py-3.5 font-semibold text-white shadow-lg shadow-blend-red/20 transition hover:bg-blend-red-dark"
+                >
+                  Ver planes
+                </a>
+              )}
+              <Link
+                href="/login"
+                className="rounded-xl border border-slate-300 bg-white px-6 py-3.5 font-semibold text-blend-navy transition hover:border-blend-navy"
+              >
+                Ya soy cliente · Ingresar
+              </Link>
+            </div>
+          </div>
+
+          <HeroMockup />
+        </div>
+      </section>
+
+      {/* Funciones */}
+      <section id="funciones" className="scroll-mt-20">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <h2 className="text-3xl font-extrabold tracking-tight text-blend-navy">
+            Todo lo que tu local necesita para vender online
+          </h2>
+          <p className="mt-3 max-w-2xl text-slate-600">
+            Una sola herramienta para la carta, los pedidos, la cocina y los números.
+          </p>
+          <div className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f) => (
+              <div key={f.title} className="border-l-2 border-blend-red pl-4">
+                <h3 className="font-bold text-blend-navy">{f.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{f.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Cómo funciona */}
+      <section className="bg-blend-mist">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <h2 className="text-3xl font-extrabold tracking-tight text-blend-navy">
+            Empezar es simple
+          </h2>
+          <ol className="mt-10 grid gap-6 sm:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="rounded-2xl bg-white p-6 shadow-sm">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blend-navy text-sm font-bold text-white">
+                  {i + 1}
+                </span>
+                <h3 className="mt-4 font-bold text-blend-navy">{s.title}</h3>
+                <p className="mt-1.5 text-sm text-slate-600">{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Planes */}
+      {plans.length > 0 && (
+        <section id="planes" className="scroll-mt-20">
+          <div className="mx-auto max-w-6xl px-5 py-20">
+            <h2 className="text-3xl font-extrabold tracking-tight text-blend-navy">Planes</h2>
+            <p className="mt-3 max-w-2xl text-slate-600">
+              Un abono mensual fijo según la cantidad de pedidos de tu local. Todos los
+              planes incluyen todas las funciones, y el plan se ajusta solo mes a mes.
+            </p>
+            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              {plans.map((p, i) => (
+                <div
+                  key={p.name}
+                  className="flex flex-col rounded-2xl border border-slate-200 p-5 transition hover:border-blend-navy hover:shadow-md"
+                >
+                  <p className="text-xs font-bold uppercase tracking-wide text-blend-red">
+                    {p.name}
+                  </p>
+                  <p className="mt-3 text-3xl font-extrabold text-blend-navy">
+                    {formatCurrency(p.price)}
+                  </p>
+                  <p className="text-xs text-slate-500">por mes</p>
+                  <p className="mt-4 border-t border-slate-100 pt-4 text-sm font-medium text-slate-700">
+                    {planRangeLabel(plans, i)}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-6 text-sm text-slate-500">
+              Precios en pesos argentinos. Se factura por mes calendario completo.
             </p>
           </div>
+        </section>
+      )}
 
-          <Link
-            href="/menu"
-            className="rounded-lg bg-accent-solid px-4 py-3 text-center font-semibold text-on-accent transition hover:bg-accent-solid-hover"
-          >
-            Ver menú y pedir
-          </Link>
-
-          <div className="flex justify-center gap-6 text-sm text-muted">
-            <Link href="/comanda" className="hover:text-accent hover:underline">
-              Panel de comanda (cocina)
-            </Link>
-            <Link href="/admin" className="hover:text-accent hover:underline">
-              Administración
-            </Link>
+      {/* Contacto */}
+      <section id="contacto" className="bg-blend-navy">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 py-16 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
+              ¿Querés Blend en tu local?
+            </h2>
+            <p className="mt-2 text-blue-100/80">
+              Escribinos y lo dejamos funcionando con tu carta.
+            </p>
           </div>
-        </main>
+          {whatsapp ? (
+            <a
+              href={whatsapp}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl bg-white px-6 py-3.5 font-semibold text-blend-navy transition hover:bg-blend-mist"
+            >
+              Escribinos por WhatsApp
+            </a>
+          ) : (
+            <Link
+              href="/login"
+              className="rounded-xl bg-white px-6 py-3.5 font-semibold text-blend-navy transition hover:bg-blend-mist"
+            >
+              Ingresar
+            </Link>
+          )}
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-slate-100">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-slate-500">
+          <BlendLogo className="text-xl" />
+          <p>© {new Date().getFullYear()} Blend · Carta digital y pedidos para locales</p>
+          <Link href="/login" className="font-medium text-blend-navy hover:underline">
+            Ingresar
+          </Link>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+// Ilustración del producto armada con HTML (sin imágenes): un pedido entrando
+// a la comanda, al lado de un pedazo de carta en el celular.
+function HeroMockup() {
+  return (
+    <div aria-hidden className="relative mx-auto mb-12 w-full max-w-sm">
+      <div className="rounded-[2rem] border-8 border-blend-navy bg-white p-4 shadow-2xl shadow-blend-navy/20">
+        <p className="text-center text-sm font-bold text-blend-navy">Tu Local</p>
+        <p className="mb-3 text-center text-[11px] text-slate-400">Abierto · Retiro y delivery</p>
+        {[
+          ["Hamburguesa doble", "$ 9.500"],
+          ["Papas con cheddar", "$ 5.200"],
+          ["Limonada", "$ 2.800"],
+        ].map(([name, price]) => (
+          <div key={name} className="mb-2 flex items-center gap-3 rounded-xl bg-blend-mist p-2.5">
+            <div className="h-10 w-10 shrink-0 rounded-lg bg-gradient-to-br from-blend-red/80 to-blend-navy/70" />
+            <div className="flex-1">
+              <p className="text-xs font-semibold text-slate-800">{name}</p>
+              <p className="text-[11px] text-slate-500">{price}</p>
+            </div>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blend-red text-sm font-bold text-white">
+              +
+            </span>
+          </div>
+        ))}
+        <div className="mt-3 rounded-xl bg-blend-red py-2.5 text-center text-xs font-semibold text-white">
+          Ver pedido · $ 17.500
+        </div>
       </div>
-    </StorefrontTheme>
+      <div className="absolute -bottom-14 -left-3 w-48 rotate-[-4deg] rounded-2xl bg-white p-4 shadow-xl ring-1 ring-slate-100 sm:-left-10">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-blend-red">Nuevo pedido</p>
+        <p className="mt-1 text-sm font-bold text-blend-navy">#1042 · Delivery</p>
+        <p className="text-[11px] text-slate-500">Pagado con Mercado Pago</p>
+      </div>
+    </div>
   );
 }

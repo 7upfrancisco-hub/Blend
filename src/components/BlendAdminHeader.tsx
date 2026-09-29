@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
+import BlendLogo from "@/components/BlendLogo";
 
 const LINKS = [
   { href: "/blend-admin", label: "Dashboard" },
@@ -23,9 +24,8 @@ export default function BlendAdminHeader() {
           <Link
             href="/blend-admin"
             aria-label="Blend — ir al dashboard"
-            className="text-xl font-extrabold tracking-tight text-white"
           >
-            Blend
+            <BlendLogo className="text-2xl" inverted />
           </Link>
           <span className="text-sm text-navy-200">Super-admin</span>
         </div>

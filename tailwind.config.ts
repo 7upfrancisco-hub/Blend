@@ -7,6 +7,9 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        blend: ["var(--font-blend)", "system-ui", "sans-serif"],
+      },
       colors: {
         // Acento del panel interno (admin / comanda): rojo — color principal
         // de acción (botones, nav activo, links). Aproximado de la paleta
@@ -36,6 +39,14 @@ const config: Config = {
           700: "#29354c",
           800: "#1e293b",
           900: "#141b29",
+        },
+        // Marca Blend (brand board del usuario): portada, login, wordmark.
+        blend: {
+          navy: "#0B2D5B",
+          "navy-dark": "#071F40",
+          red: "#B91C1C",
+          "red-dark": "#991B1B",
+          mist: "#F3F6FA",
         },
         // Acento del storefront del cliente (marca "Rowly'S"): rojo.
         store: {
