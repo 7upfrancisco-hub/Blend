@@ -81,8 +81,8 @@ export async function PATCH(
       where: { id: invoice.id },
       data: {
         orderCount: charge.orderCount,
-        tierMinOrders: charge.tierMinOrders,
-        pricePerOrder: charge.pricePerOrder,
+        planName: charge.planName,
+        planMaxOrders: charge.planMaxOrders,
         total: charge.total,
       },
       include,

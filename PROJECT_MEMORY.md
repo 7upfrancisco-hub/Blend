@@ -2887,6 +2887,13 @@ Blend les cobra a los locales (Rowlys, Marbet, ...) por el servicio. **Marbet** 
 - UI hecha: `/blend-admin/facturacion` (link "Facturación" en BlendAdminHeader; KPIs por cobrar/vencido/mes pasado/mes en curso, editor de escala, datos de pago, estimado por local, tabla con filtros), sección "Facturación" en la ficha del local (`tenant-billing-section.tsx`), componentes `BillingTierEditor` y `BlendInvoicesTable`, página del local `/admin/facturacion` (saldo, mes a hoy, próxima factura, cómo pagar, tu tarifa, historial + PDF).
 - `tsc` limpio al pausar.
 
+**Cambio de modelo (2026-09-29, pedido del usuario):** NO es precio por pedido. Es un **abono mensual por plan** según los pedidos aceptados del mes. `BillingTier` pasó a `{ name, maxOrders (null = sin límite, siempre el último), price }`; `Invoice` guarda `planName`/`planMaxOrders`/`total`. Plan = el primero cuyo tope cubre los pedidos del mes. Escala real del usuario (escala general):
+- BLEND START $45.000 — hasta 200 pedidos/mes
+- BLEND PRO $65.000 — hasta 450
+- BLEND BUSINESS $85.000 — hasta 1.050
+- BLEND PLUS $110.000 — hasta 2.000
+- BLEND ENTERPRISE $135.000 — más de 2.000
+
 **Estado 2026-09-29:** terminada y publicada.
 - Tarjeta "Mis facturas" en el dashboard del local (`dashboard-client.tsx`, columna izquierda, solo si el local tiene facturación activa o facturas).
 - `prisma db push` aplicado en Neon (100% aditivo: 3 tablas + `Tenant.billingStartsAt`), verificado con `migrate diff --exit-code`.

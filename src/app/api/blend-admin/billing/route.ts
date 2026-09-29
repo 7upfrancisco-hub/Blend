@@ -10,8 +10,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-// Configuración general de facturación de Blend (Fase 33): la escala de
-// precios por pedido que usan todos los locales sin escala propia, los días
+// Configuración general de facturación de Blend (Fase 33): los planes
+// (abono mensual por cantidad de pedidos) de los locales sin planes propios, los días
 // de vencimiento y los datos para pagarle a Blend.
 export async function GET() {
   const [tiers, settings] = await Promise.all([

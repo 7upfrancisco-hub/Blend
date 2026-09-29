@@ -37,7 +37,7 @@ export async function GET() {
         tenantName: t.name,
         tenantSlug: t.slug,
         orderCount: charge?.orderCount ?? null,
-        pricePerOrder: charge?.pricePerOrder ?? null,
+        planName: charge?.planName ?? null,
         total: charge?.total ?? null,
       };
     })

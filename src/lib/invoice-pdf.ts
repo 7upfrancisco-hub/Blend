@@ -6,6 +6,7 @@ import {
   fmtDay,
   invoiceNumberLabel,
   periodLabel,
+  planLimitLabel,
 } from "@/lib/billing-shared";
 
 // Comprobante en PDF de una factura de Blend a un local (Fase 33). Mismo
@@ -85,28 +86,21 @@ export function downloadInvoicePdf(inv: InvoiceDTO, paymentInfo?: string | null)
   doc.setFontSize(9);
   doc.setTextColor(255, 255, 255);
   doc.text("Concepto", M + 10, tableTop + 16);
-  doc.text("Cantidad", right - 210, tableTop + 16, { align: "right" });
-  doc.text("Precio unit.", right - 110, tableTop + 16, { align: "right" });
+  doc.text("Pedidos del mes", right - 150, tableTop + 16, { align: "right" });
   doc.text("Importe", right - 10, tableTop + 16, { align: "right" });
 
   const rowY = tableTop + 44;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(...NAVY);
+  doc.text(`Plan ${inv.planName} - abono mensual`, M + 10, rowY);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(40, 40, 40);
-  doc.text("Pedidos aceptados en el mes", M + 10, rowY);
   doc.setFontSize(8.5);
   doc.setTextColor(...MUTED);
-  doc.text(
-    inv.tierMinOrders === 0
-      ? "Tramo inicial de la escala"
-      : `Tramo desde ${inv.tierMinOrders} pedidos`,
-    M + 10,
-    rowY + 13
-  );
+  doc.text(planLimitLabel(inv.planMaxOrders), M + 10, rowY + 13);
   doc.setFontSize(10);
   doc.setTextColor(40, 40, 40);
-  doc.text(String(inv.orderCount), right - 210, rowY, { align: "right" });
-  doc.text(money(inv.pricePerOrder), right - 110, rowY, { align: "right" });
+  doc.text(inv.orderCount.toLocaleString("es-AR"), right - 150, rowY, { align: "right" });
   doc.text(money(inv.total), right - 10, rowY, { align: "right" });
 
   doc.setDrawColor(...LINE);

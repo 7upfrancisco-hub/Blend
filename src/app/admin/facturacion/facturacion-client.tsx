@@ -9,7 +9,7 @@ import {
   fmtDay,
   isOverdue,
   periodLabel,
-  tierRangeLabel,
+  planRangeLabel,
 } from "@/lib/billing-shared";
 import { downloadInvoicePdf } from "@/lib/invoice-pdf";
 
@@ -30,8 +30,8 @@ export default function FacturacionClient() {
     <div>
       <h2 className="mb-1 text-2xl font-bold text-navy-900">Mis facturas</h2>
       <p className="mb-6 text-sm text-neutral-500">
-        Lo que Blend te cobra por el servicio: un precio por cada pedido aceptado
-        en el mes, según la escala de abajo.
+        Lo que Blend te cobra por el servicio: un abono mensual según el plan que
+        te corresponde por la cantidad de pedidos del mes.
       </p>
 
       {error && (
@@ -79,7 +79,7 @@ export default function FacturacionClient() {
               </p>
               {data.current && (
                 <p className="mt-0.5 text-xs text-neutral-400">
-                  {data.current.orderCount} pedidos × {formatCurrency(data.current.pricePerOrder)}
+                  {data.current.orderCount} pedidos · plan {data.current.planName}
                 </p>
               )}
             </div>
@@ -100,30 +100,34 @@ export default function FacturacionClient() {
 
           {data.tiers.length > 0 && (
             <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-              <h3 className="mb-3 text-sm font-semibold text-navy-900">Tu tarifa</h3>
+              <h3 className="mb-3 text-sm font-semibold text-navy-900">Planes</h3>
               <ul className="divide-y divide-neutral-100 text-sm">
                 {data.tiers.map((t, i) => {
-                  const reached = data.current?.tierMinOrders === t.minOrders;
+                  const reached = data.current?.planName === t.name;
                   return (
                     <li
                       key={i}
                       className={
-                        "flex justify-between py-2 " +
+                        "flex flex-wrap justify-between gap-x-4 py-2 " +
                         (reached ? "font-semibold text-brand-700" : "text-neutral-700")
                       }
                     >
                       <span>
-                        {tierRangeLabel(data.tiers, i)}
-                        {reached && " · tu tramo este mes"}
+                        <span className="font-semibold">{t.name}</span>
+                        <span className={reached ? "" : "text-neutral-500"}>
+                          {" "}
+                          · {planRangeLabel(data.tiers, i)}
+                        </span>
+                        {reached && " · tu plan este mes"}
                       </span>
-                      <span>{formatCurrency(t.pricePerOrder)} por pedido</span>
+                      <span>{formatCurrency(t.price)}/mes</span>
                     </li>
                   );
                 })}
               </ul>
               <p className="mt-2 text-xs text-neutral-400">
-                Todos los pedidos del mes se cobran al precio del tramo alcanzado. Se
-                cuentan los pedidos aceptados; los cancelados o rechazados no.
+                El plan se define a fin de mes según tus pedidos aceptados; los
+                cancelados o rechazados no cuentan.
               </p>
             </div>
           )}

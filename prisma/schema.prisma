@@ -576,22 +576,23 @@ model Settings {
 
 // --- Facturación de Blend a los locales (Fase 33) ---------------------------
 //
-// Blend le cobra a cada local un precio por pedido aceptado del mes, que
-// depende del tramo en el que cae el TOTAL de pedidos del mes: todos los
-// pedidos se cobran al precio del tramo alcanzado (ej. tramos 0→$100,
-// 301→$80: 650 pedidos = 650 × $80).
+// Blend le cobra a cada local un ABONO MENSUAL según el plan que le toca por
+// la cantidad de pedidos aceptados del mes (ej. BLEND START $45.000 hasta 200
+// pedidos, BLEND PRO $65.000 hasta 450, ...). No es un precio por pedido.
 
-// Un tramo de la escala. tenantId null = escala general de Blend; con
+// Un plan de la escala. tenantId null = escala general de Blend; con
 // tenantId = escala propia de ese local (reemplaza entera a la general).
 model BillingTier {
-  id            String   @id @default(cuid())
-  tenant        Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tenantId      String?
-  // Desde cuántos pedidos del mes aplica este tramo (inclusive). El primero
-  // de cada escala siempre es 0.
-  minOrders     Int
-  pricePerOrder Float
-  createdAt     DateTime @default(now())
+  id        String   @id @default(cuid())
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String?
+  name      String
+  // Tope de pedidos del mes que cubre el plan (inclusive). null = sin
+  // límite; siempre es el último plan de la escala.
+  maxOrders Int?
+  // Abono mensual del plan.
+  price     Float
+  createdAt DateTime @default(now())
 
   @@index([tenantId])
 }
@@ -619,9 +620,9 @@ model Invoice {
   // Mes facturado, "YYYY-MM" (mes calendario en horario de Argentina).
   period        String
   orderCount    Int
-  // Tramo aplicado (snapshot).
-  tierMinOrders Int
-  pricePerOrder Float
+  // Plan aplicado (snapshot): si después se cambia la escala, la factura no cambia.
+  planName      String
+  planMaxOrders Int?
   total         Float
   status        InvoiceStatus         @default(PENDING)
   // Primer día del mes siguiente al facturado.

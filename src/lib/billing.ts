@@ -5,9 +5,10 @@ import type { OrderStatus } from "@/types";
 
 // Facturación de Blend a los locales (Fase 33). Solo server.
 //
-// Cada mes calendario (horario de Argentina) se le cobra a cada local un
-// precio por pedido aceptado; el precio sale del tramo de la escala en el que
-// cae el total de pedidos del mes, y se aplica a TODOS los pedidos del mes.
+// Cada mes calendario (horario de Argentina) se le cobra a cada local el
+// abono fijo del plan que le corresponde según la cantidad de pedidos
+// aceptados del mes (ej. hasta 200 → BLEND START $45.000). No hay precio por
+// pedido.
 //
 // No hay cron: las facturas de meses ya cerrados se generan "a demanda" la
 // primera vez que alguien (el super-admin o el propio local) abre una
@@ -27,32 +28,40 @@ export const BILLABLE_STATUSES: OrderStatus[] = [
 const AR_OFFSET_MS = 3 * 60 * 60 * 1000;
 
 export interface Tier {
-  minOrders: number;
-  pricePerOrder: number;
+  name: string;
+  // Tope de pedidos del mes (inclusive); null = sin límite (último plan).
+  maxOrders: number | null;
+  price: number;
 }
 
-// Validación de una escala que viene del panel: al menos un tramo, el
-// primero desde 0, "desde" estrictamente creciente.
+// Validación de una escala que viene del panel: al menos un plan, topes
+// estrictamente crecientes y el último sin límite (así cualquier cantidad de
+// pedidos cae en algún plan).
 export const tiersSchema = z
   .array(
     z.object({
-      minOrders: z.number().int().min(0),
-      pricePerOrder: z.number().min(0),
+      name: z.string().trim().min(1, "Cada plan tiene que tener un nombre.").max(60),
+      maxOrders: z.number().int().min(1).nullable(),
+      price: z.number().min(0),
     })
   )
-  .min(1, "La escala tiene que tener al menos un tramo.")
+  .min(1, "La escala tiene que tener al menos un plan.")
   .superRefine((tiers, ctx) => {
-    if (tiers[0]?.minOrders !== 0) {
+    const last = tiers.length - 1;
+    if (tiers[last].maxOrders !== null) {
       ctx.addIssue({
         code: "custom",
-        message: "El primer tramo tiene que arrancar en 0 pedidos.",
+        message: "El último plan tiene que ser sin límite de pedidos.",
       });
     }
-    for (let i = 1; i < tiers.length; i++) {
-      if (tiers[i].minOrders <= tiers[i - 1].minOrders) {
+    for (let i = 0; i < last; i++) {
+      const max = tiers[i].maxOrders;
+      const prev = i > 0 ? tiers[i - 1].maxOrders : 0;
+      if (max === null || prev === null || max <= prev) {
         ctx.addIssue({
           code: "custom",
-          message: "Cada tramo tiene que arrancar en más pedidos que el anterior.",
+          message:
+            "Cada plan (salvo el último) necesita un tope de pedidos mayor que el anterior.",
         });
         break;
       }
@@ -84,20 +93,21 @@ export function periodBounds(period: string): { start: Date; end: Date } {
 
 // --- Escala -----------------------------------------------------------------
 
+// Orden por tope creciente, con el plan sin límite al final.
+function toTiers(
+  rows: { name: string; maxOrders: number | null; price: number }[]
+): Tier[] {
+  return rows
+    .map(({ name, maxOrders, price }) => ({ name, maxOrders, price }))
+    .sort((a, b) => (a.maxOrders ?? Infinity) - (b.maxOrders ?? Infinity));
+}
+
 export async function getGeneralTiers(): Promise<Tier[]> {
-  const rows = await prisma.billingTier.findMany({
-    where: { tenantId: null },
-    orderBy: { minOrders: "asc" },
-  });
-  return rows.map(({ minOrders, pricePerOrder }) => ({ minOrders, pricePerOrder }));
+  return toTiers(await prisma.billingTier.findMany({ where: { tenantId: null } }));
 }
 
 export async function getCustomTiers(tenantId: string): Promise<Tier[]> {
-  const rows = await prisma.billingTier.findMany({
-    where: { tenantId },
-    orderBy: { minOrders: "asc" },
-  });
-  return rows.map(({ minOrders, pricePerOrder }) => ({ minOrders, pricePerOrder }));
+  return toTiers(await prisma.billingTier.findMany({ where: { tenantId } }));
 }
 
 // Escala que se le aplica al local: la propia si tiene, si no la general.
@@ -122,17 +132,14 @@ export async function replaceTiers(
   ]);
 }
 
-// Tramo alcanzado: el de mayor "desde" que no supere la cantidad de pedidos.
+// Plan que corresponde: el primero cuyo tope cubre los pedidos del mes (la
+// escala viene ordenada por tope). Si ninguno lo cubre, el último.
 export function pickTier(tiers: Tier[], orderCount: number): Tier | null {
-  let picked: Tier | null = null;
-  for (const t of tiers) {
-    if (t.minOrders <= orderCount) picked = t;
-  }
-  return picked;
-}
-
-function roundMoney(n: number): number {
-  return Math.round(n * 100) / 100;
+  if (tiers.length === 0) return null;
+  return (
+    tiers.find((t) => t.maxOrders === null || orderCount <= t.maxOrders) ??
+    tiers[tiers.length - 1]
+  );
 }
 
 // --- Cuenta de un mes -------------------------------------------------------
@@ -140,14 +147,14 @@ function roundMoney(n: number): number {
 export interface PeriodCharge {
   period: string;
   orderCount: number;
-  tierMinOrders: number;
-  pricePerOrder: number;
+  planName: string;
+  planMaxOrders: number | null;
   total: number;
 }
 
-// Pedidos facturables del local en el período, contando solo desde
-// `billingStartsAt` si cae adentro del mes. null si el local no tiene
-// escala aplicable (no hay general ni propia cargada).
+// Pedidos facturables del local en el período (contando solo desde
+// `billingStartsAt` si cae adentro del mes) y el plan que le toca. null si
+// el local no tiene escala aplicable (no hay general ni propia cargada).
 export async function computeCharge(
   tenant: { id: string; billingStartsAt: Date | null },
   period: string,
@@ -178,9 +185,9 @@ export async function computeCharge(
   return {
     period,
     orderCount,
-    tierMinOrders: tier.minOrders,
-    pricePerOrder: tier.pricePerOrder,
-    total: roundMoney(orderCount * tier.pricePerOrder),
+    planName: tier.name,
+    planMaxOrders: tier.maxOrders,
+    total: tier.price,
   };
 }
 
@@ -257,8 +264,8 @@ export function serializeInvoice(
     tenantSlug: inv.tenant.slug,
     period: inv.period,
     orderCount: inv.orderCount,
-    tierMinOrders: inv.tierMinOrders,
-    pricePerOrder: inv.pricePerOrder,
+    planName: inv.planName,
+    planMaxOrders: inv.planMaxOrders,
     total: inv.total,
     status: inv.status,
     issuedAt: inv.issuedAt.toISOString(),

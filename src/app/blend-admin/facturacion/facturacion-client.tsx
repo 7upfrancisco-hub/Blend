@@ -18,7 +18,7 @@ import {
   periodLabel,
 } from "@/lib/billing-shared";
 
-// Facturación de Blend a los locales (Fase 33): escala general de precios,
+// Facturación de Blend a los locales (Fase 33): planes (escala general),
 // datos de cobro, lo que va del mes por local y todas las facturas.
 
 interface BillingConfig {
@@ -32,7 +32,7 @@ interface CurrentRow {
   tenantName: string;
   tenantSlug: string;
   orderCount: number | null;
-  pricePerOrder: number | null;
+  planName: string | null;
   total: number | null;
 }
 
@@ -110,7 +110,7 @@ export default function FacturacionClient() {
         paymentInfo: paymentInfo.trim() || null,
       });
       setSaveMsg({ ok: true, text: "Guardado. Aplica a las facturas que se generen de ahora en más." });
-      // Con escala nueva puede haber facturas que antes no se podían generar.
+      // Con planes nuevos puede haber facturas que antes no se podían generar.
       loadInvoices();
     } catch (err) {
       setSaveMsg({ ok: false, text: (err as ApiError).message });
@@ -191,7 +191,7 @@ export default function FacturacionClient() {
 
         {noScale && (
           <p className="mb-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Todavía no cargaste la escala de precios: sin escala no se generan facturas.
+            Todavía no cargaste los planes: sin planes no se generan facturas.
           </p>
         )}
 
@@ -201,10 +201,10 @@ export default function FacturacionClient() {
             className="flex flex-col gap-5 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm lg:col-span-1"
           >
             <div>
-              <h3 className="text-lg font-bold text-navy-900">Escala general</h3>
+              <h3 className="text-lg font-bold text-navy-900">Planes</h3>
               <p className="text-sm text-neutral-500">
-                Precio por pedido aceptado según la cantidad de pedidos del mes. A
-                un local puntual le podés poner otra desde su ficha.
+                Abono mensual según la cantidad de pedidos aceptados del mes. A
+                un local puntual le podés poner planes propios desde su ficha.
               </p>
             </div>
             {config ? (
@@ -283,14 +283,14 @@ export default function FacturacionClient() {
                       {c.tenantName}
                     </Link>
                     {c.total === null ? (
-                      <span className="text-xs text-neutral-400">Sin escala</span>
+                      <span className="text-xs text-neutral-400">Sin planes</span>
                     ) : (
                       <span className="text-right">
                         <span className="font-semibold text-neutral-900">
                           {formatCurrency(c.total)}
                         </span>
                         <span className="block text-xs text-neutral-400">
-                          {c.orderCount} pedidos × {formatCurrency(c.pricePerOrder ?? 0)}
+                          {c.orderCount} pedidos · {c.planName}
                         </span>
                       </span>
                     )}

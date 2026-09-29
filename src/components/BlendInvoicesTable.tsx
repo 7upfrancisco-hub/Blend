@@ -194,7 +194,7 @@ export default function BlendInvoicesTable({
               <th className="px-3 py-2 font-medium">N°</th>
               {showTenant && <th className="px-3 py-2 font-medium">Local</th>}
               <th className="px-3 py-2 font-medium">Período</th>
-              <th className="px-3 py-2 font-medium">Pedidos</th>
+              <th className="px-3 py-2 font-medium">Pedidos / plan</th>
               <th className="px-3 py-2 font-medium">Total</th>
               <th className="px-3 py-2 font-medium">Estado</th>
               <th className="px-3 py-2 font-medium"></th>
@@ -219,9 +219,9 @@ export default function BlendInvoicesTable({
                   )}
                   <td className="px-3 py-2 text-neutral-700">{periodLabel(inv.period)}</td>
                   <td className="px-3 py-2 text-neutral-600">
-                    {inv.orderCount}
-                    <span className="block text-xs text-neutral-400">
-                      × {formatCurrency(inv.pricePerOrder)}
+                    {inv.orderCount} pedidos
+                    <span className="block text-xs font-medium text-navy-700">
+                      {inv.planName}
                     </span>
                   </td>
                   <td className="px-3 py-2 font-semibold text-neutral-900">

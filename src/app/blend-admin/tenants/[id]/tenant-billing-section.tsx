@@ -9,7 +9,7 @@ import BillingTierEditor, {
   draftToTiers,
   tiersToDraft,
 } from "@/components/BillingTierEditor";
-import { type InvoiceDTO, type TierDTO, tierRangeLabel } from "@/lib/billing-shared";
+import { type InvoiceDTO, type TierDTO, planRangeLabel } from "@/lib/billing-shared";
 
 // Facturación de un local en su ficha de /blend-admin (Fase 33): desde
 // cuándo se le cobra, escala propia (opcional), lo que va del mes y sus
@@ -19,7 +19,7 @@ interface TenantBilling {
   billingStartsAt: string | null;
   customTiers: TierDTO[] | null;
   generalTiers: TierDTO[];
-  current: { orderCount: number; pricePerOrder: number; total: number } | null;
+  current: { orderCount: number; planName: string; total: number } | null;
   invoices: InvoiceDTO[];
 }
 
@@ -100,7 +100,7 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
               </span>
               <span className="text-neutral-400">
                 {" "}
-                ({data.current.orderCount} pedidos × {formatCurrency(data.current.pricePerOrder)})
+                ({data.current.orderCount} pedidos · plan {data.current.planName})
               </span>
             </div>
           )}
@@ -147,7 +147,7 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
                   if (e.target.checked) setTiers(tiersToDraft(data.generalTiers));
                 }}
               />
-              Escala propia para este local
+              Planes propios para este local
             </label>
             {useCustom ? (
               <div className="max-w-md">
@@ -157,14 +157,14 @@ export default function TenantBillingSection({ tenantId }: { tenantId: string })
               <ul className="text-xs text-neutral-500">
                 {data.generalTiers.map((t, i) => (
                   <li key={i}>
-                    {tierRangeLabel(data.generalTiers, i)}: {formatCurrency(t.pricePerOrder)} c/u
+                    {t.name} · {planRangeLabel(data.generalTiers, i)}: {formatCurrency(t.price)}/mes
                   </li>
                 ))}
                 <li className="text-neutral-400">(escala general)</li>
               </ul>
             ) : (
               <p className="text-xs text-amber-700">
-                Todavía no hay escala general cargada (Facturación → Escala general).
+                Todavía no hay planes cargados (Facturación → Planes).
               </p>
             )}
 

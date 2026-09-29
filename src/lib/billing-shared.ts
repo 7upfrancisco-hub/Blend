@@ -12,8 +12,8 @@ export interface InvoiceDTO {
   tenantSlug: string;
   period: string;
   orderCount: number;
-  tierMinOrders: number;
-  pricePerOrder: number;
+  planName: string;
+  planMaxOrders: number | null;
   total: number;
   status: InvoiceStatus;
   issuedAt: string;
@@ -23,9 +23,12 @@ export interface InvoiceDTO {
   paymentNote: string | null;
 }
 
+// Un plan de la escala: abono mensual fijo hasta `maxOrders` pedidos del mes
+// (null = sin límite, siempre el último).
 export interface TierDTO {
-  minOrders: number;
-  pricePerOrder: number;
+  name: string;
+  maxOrders: number | null;
+  price: number;
 }
 
 export const INVOICE_PAYMENT_METHOD_LABELS: Record<InvoicePaymentMethod, string> = {
@@ -74,12 +77,29 @@ export function isOverdue(inv: Pick<InvoiceDTO, "status" | "dueAt">): boolean {
   return inv.status === "PENDING" && new Date(inv.dueAt) < new Date();
 }
 
-// Texto del tramo, para tablas y PDF: "Desde 301 pedidos" / "Hasta 300 pedidos".
-export function tierRangeLabel(tiers: TierDTO[], i: number): string {
-  const from = tiers[i].minOrders;
-  const next = tiers[i + 1];
-  if (!next) return from === 0 ? "Cualquier cantidad" : `${from} o más pedidos`;
-  return `${from} a ${next.minOrders - 1} pedidos`;
+function num(n: number): string {
+  return n.toLocaleString("es-AR");
+}
+
+// Rango de pedidos que cubre un plan, según el tope del anterior:
+// "Hasta 200 pedidos/mes", "201 a 450 pedidos/mes", "Más de 2.000 pedidos/mes".
+export function planRangeLabel(tiers: TierDTO[], i: number): string {
+  const max = tiers[i].maxOrders;
+  const prevMax = i > 0 ? tiers[i - 1].maxOrders : null;
+  if (max === null) {
+    return prevMax === null
+      ? "Sin límite de pedidos"
+      : `Más de ${num(prevMax)} pedidos/mes`;
+  }
+  if (prevMax === null) return `Hasta ${num(max)} pedidos/mes`;
+  return `${num(prevMax + 1)} a ${num(max)} pedidos/mes`;
+}
+
+// Para una factura, que solo guarda el tope del plan aplicado.
+export function planLimitLabel(maxOrders: number | null): string {
+  return maxOrders === null
+    ? "Sin límite de pedidos"
+    : `Hasta ${num(maxOrders)} pedidos/mes`;
 }
 
 // Respuesta de GET /api/admin/billing ("Mis facturas" del local).
@@ -90,8 +110,8 @@ export interface MyBillingDTO {
   currentPeriod: string;
   current: {
     orderCount: number;
-    tierMinOrders: number;
-    pricePerOrder: number;
+    planName: string;
+    planMaxOrders: number | null;
     total: number;
   } | null;
   nextInvoiceAt: string | null;
