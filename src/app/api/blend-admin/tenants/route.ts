@@ -33,7 +33,6 @@ export async function GET() {
       orderBy: { createdAt: "asc" },
       include: {
         _count: { select: { users: true } },
-        settings: { select: { mpUserId: true } },
       },
     }),
     prisma.order.findMany({
@@ -60,7 +59,6 @@ export async function GET() {
     userCount: t._count.users,
     ordersThisMonth: byTenant.get(t.id)?.orders ?? 0,
     revenueThisMonth: byTenant.get(t.id)?.revenue ?? 0,
-    mpUserId: t.settings?.mpUserId ?? null,
     billingStartsAt: t.billingStartsAt?.toISOString() ?? null,
   }));
 

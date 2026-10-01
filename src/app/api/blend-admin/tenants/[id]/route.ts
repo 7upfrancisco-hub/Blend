@@ -27,8 +27,6 @@ export async function GET(
           instagramHandle: true,
           tiktokHandle: true,
           bankAlias: true,
-          // Solo el id de la cuenta conectada, nunca los tokens.
-          mpUserId: true,
         },
       },
     },

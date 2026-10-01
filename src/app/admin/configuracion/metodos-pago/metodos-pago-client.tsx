@@ -8,12 +8,6 @@ interface Settings {
   mpEnabled: boolean;
   cashEnabled: boolean;
   bankTransferEnabled: boolean;
-  // Si el local conectó su propia cuenta de Mercado Pago (OAuth desde
-  // /blend-admin — acá es solo lectura, conectar sigue siendo cosa del
-  // super-admin de Blend). No confundir con mpEnabled: se puede tener la
-  // cuenta conectada y el toggle apagado (o viceversa, todavía sin conectar
-  // pero prendido — en ese caso el checkout cae al token global si hay uno).
-  mpOwnConnected: boolean;
 }
 
 function Toggle({
@@ -50,7 +44,9 @@ function Toggle({
 export default function MetodosPagoClient() {
   const [cashEnabled, setCashEnabled] = useState(true);
   const [mpEnabled, setMpEnabled] = useState(true);
-  const [mpOwnConnected, setMpOwnConnected] = useState(false);
+  // Alias ya guardado en el servidor (no el que se está tipeando): de él depende
+  // que Transferencia y Mercado Pago se ofrezcan o no.
+  const [savedAlias, setSavedAlias] = useState("");
   const [bankTransferEnabled, setBankTransferEnabled] = useState(true);
   const [bankAlias, setBankAlias] = useState("");
   const [loading, setLoading] = useState(true);
@@ -63,7 +59,7 @@ export default function MetodosPagoClient() {
       .then((settings) => {
         setCashEnabled(settings.cashEnabled);
         setMpEnabled(settings.mpEnabled);
-        setMpOwnConnected(settings.mpOwnConnected);
+        setSavedAlias(settings.bankAlias?.trim() ?? "");
         setBankTransferEnabled(settings.bankTransferEnabled);
         setBankAlias(settings.bankAlias ?? "");
       })
@@ -99,8 +95,9 @@ export default function MetodosPagoClient() {
     try {
       await apiFetch("/api/admin/settings", {
         method: "PATCH",
-        body: JSON.stringify({ bankAlias: bankAlias.trim() || undefined }),
+        body: JSON.stringify({ bankAlias: bankAlias.trim() }),
       });
+      setSavedAlias(bankAlias.trim());
       setSuccess(true);
     } catch (err) {
       setError((err as ApiError).message);
@@ -171,8 +168,8 @@ export default function MetodosPagoClient() {
               <p className="font-semibold text-neutral-900">Mercado Pago</p>
               <p className="text-sm text-neutral-500">
                 {mpEnabled
-                  ? "El checkout lo ofrece como medio de pago (si está conectado)."
-                  : "Apagado: no se muestra como opción en el checkout, aunque esté conectado."}
+                  ? "El cliente ve el alias, lo copia y transfiere desde Mercado Pago. Vos confirmás el cobro a mano."
+                  : "Apagado: no se muestra como opción en el checkout."}
               </p>
             </div>
             <Toggle
@@ -188,22 +185,10 @@ export default function MetodosPagoClient() {
               }}
             />
           </div>
-          <p
-            className={
-              "w-fit rounded-full px-3 py-1 text-xs font-medium " +
-              (mpOwnConnected
-                ? "bg-green-100 text-green-700"
-                : "bg-neutral-100 text-neutral-500")
-            }
-          >
-            {mpOwnConnected
-              ? "Cuenta de Mercado Pago conectada"
-              : "Todavía no conectaste tu cuenta de Mercado Pago"}
-          </p>
-          {!mpOwnConnected && (
-            <p className="text-xs text-neutral-400">
-              La conexión con Mercado Pago la hace Blend desde su panel — si
-              todavía no la conectaste, pedísela.
+          {mpEnabled && !savedAlias && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Falta cargar tu alias (abajo). Hasta entonces el cliente no ve esta
+              opción.
             </p>
           )}
         </div>
@@ -216,8 +201,8 @@ export default function MetodosPagoClient() {
               </p>
               <p className="text-sm text-neutral-500">
                 {bankTransferEnabled
-                  ? "El checkout la ofrece cuando Mercado Pago está apagado o no está conectado."
-                  : "Apagada: si Mercado Pago tampoco está disponible, el cliente no ve esta opción."}
+                  ? "El cliente ve el alias, transfiere desde su banco y te manda el comprobante. Vos confirmás el cobro a mano."
+                  : "Apagada: no se muestra como opción en el checkout."}
               </p>
             </div>
             <Toggle
@@ -239,7 +224,7 @@ export default function MetodosPagoClient() {
             className="flex flex-col gap-2 border-t border-neutral-100 pt-3"
           >
             <label className="text-sm font-medium text-neutral-700">
-              Alias / CBU bancario
+              Alias / CBU para transferencias
             </label>
             <div className="flex flex-wrap gap-2">
               <input
@@ -257,9 +242,15 @@ export default function MetodosPagoClient() {
               </button>
             </div>
             <span className="text-xs text-neutral-400">
-              Es lo que ve el cliente para transferir a mano cuando paga con
-              este medio.
+              Es el mismo alias para Transferencia y Mercado Pago: lo que ve
+              (y copia) el cliente para pagarte. Sin alias, esas dos opciones no
+              se ofrecen.
             </span>
+            {!savedAlias && (bankTransferEnabled || mpEnabled) && (
+              <span className="text-xs font-medium text-amber-700">
+                Todavía no cargaste tu alias.
+              </span>
+            )}
           </form>
         </div>
       </div>

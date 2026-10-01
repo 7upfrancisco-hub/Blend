@@ -5,7 +5,7 @@ import { normalizeArPhone } from "@/lib/phone";
 import { priceCoupon } from "@/lib/coupons";
 import { priceAutomaticDiscounts, type PricingLine } from "@/lib/discount-pricing";
 import { pointInPolygon, type LatLng } from "@/lib/geo";
-import { isMpAvailableForTenant } from "@/lib/payments/mercadopago";
+import { paymentAvailability } from "@/lib/payment-availability";
 
 // Lógica compartida de creación de pedidos. La usan dos rutas:
 //  - POST /api/orders        (checkout público, respeta el estado del local)
@@ -441,37 +441,31 @@ export async function createOrder(
         error: "El retiro en el local está pausado en este momento.",
       };
     }
-    // Mismo criterio que deliveryEnabled/pickupEnabled: una pausa de canal
-    // que el staff SÍ puede pasar por alto cargando el pedido a mano desde
-    // /comanda (por eso va adentro de enforceStoreStatus, a diferencia del
-    // chequeo de MP de abajo — ahí no hay forma técnica de cobrar, acá es
-    // una decisión del local que el propio local puede saltear).
-    if (body.paymentMethod === "CASH" && !settings.cashEnabled) {
+    // Efectivo, transferencia y Mercado Pago los puede apagar el local (o
+    // faltarles el alias); el staff sí puede pasarlo por alto cargando el
+    // pedido a mano desde /comanda (por eso van adentro de enforceStoreStatus).
+    const available = paymentAvailability(settings);
+    if (body.paymentMethod === "CASH" && !available.cash) {
       return {
         ok: false,
         status: 409,
         error: "Efectivo no está disponible como medio de pago en este momento.",
       };
     }
-    if (body.paymentMethod === "BANK_TRANSFER" && !settings.bankTransferEnabled) {
+    if (body.paymentMethod === "BANK_TRANSFER" && !available.bankTransfer) {
       return {
         ok: false,
         status: 409,
         error: "La transferencia bancaria no está disponible en este momento.",
       };
     }
-  }
-
-  // Rechazo siempre (no solo cuando enforceStoreStatus), incluso en la carga
-  // manual desde /comanda: si Mercado Pago no está disponible no hay forma
-  // de cobrar ese pedido, no es una situación que el staff pueda pasar por
-  // alto como el local cerrado.
-  if (body.paymentMethod === "MP" && !(await isMpAvailableForTenant(tenantId))) {
-    return {
-      ok: false,
-      status: 409,
-      error: "Mercado Pago no está disponible en este momento. Elegí otro medio de pago.",
-    };
+    if (body.paymentMethod === "MP" && !available.mp) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Mercado Pago no está disponible en este momento. Elegí otro medio de pago.",
+      };
+    }
   }
 
   const resolved = await resolveItems(body.items, body.orderType, tenantId);

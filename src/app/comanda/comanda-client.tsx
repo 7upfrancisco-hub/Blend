@@ -1248,7 +1248,8 @@ function OrderCard({
     !!order.payment &&
     !paid &&
     (order.payment.provider === "CASH" ||
-      order.payment.provider === "BANK_TRANSFER");
+      order.payment.provider === "BANK_TRANSFER" ||
+      order.payment.provider === "MP");
 
   // Acción primaria de la tarjeta según el estado (para PENDING el par
   // Aceptar/Rechazar se renderiza aparte).

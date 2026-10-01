@@ -29,7 +29,7 @@ const FEATURES = [
   },
   {
     title: "Cobrás como quieras",
-    text: "Mercado Pago, transferencia o efectivo. Los pagos con Mercado Pago se confirman solos.",
+    text: "Efectivo, transferencia o Mercado Pago por alias. Confirmás cada cobro desde la comanda.",
   },
   {
     title: "Seguimiento para el cliente",
@@ -118,7 +118,7 @@ export default async function HomePage() {
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
               Tus clientes piden desde el celular, para retirar o con delivery. Vos los
-              recibís en la cocina al instante, cobrás con Mercado Pago y ves cómo crece
+              recibís en la cocina al instante, cobrás en efectivo, por transferencia o con Mercado Pago y ves cómo crece
               tu local.{" "}
               <strong className="text-blend-navy">
                 Sin porcentajes sobre el monto de tus ventas: un precio por rango de pedidos.
@@ -331,7 +331,7 @@ function HeroMockup() {
       <div className="absolute -bottom-14 -left-3 w-48 rotate-[-4deg] rounded-2xl bg-white p-4 shadow-xl ring-1 ring-slate-100 sm:-left-10">
         <p className="text-[11px] font-bold uppercase tracking-wide text-blend-red">Nuevo pedido</p>
         <p className="mt-1 text-sm font-bold text-blend-navy">#1042 · Delivery</p>
-        <p className="text-[11px] text-slate-500">Pagado con Mercado Pago</p>
+        <p className="text-[11px] text-slate-500">Pago con Mercado Pago</p>
       </div>
     </div>
   );

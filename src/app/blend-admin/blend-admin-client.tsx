@@ -17,7 +17,6 @@ interface TenantRow {
   userCount: number;
   ordersThisMonth: number;
   revenueThisMonth: number;
-  mpUserId: string | null;
   billingStartsAt: string | null;
 }
 
@@ -264,7 +263,6 @@ export default function BlendAdminClient() {
                   <th className="px-4 py-3 font-medium">Pedidos (mes)</th>
                   <th className="px-4 py-3 font-medium">Facturado (mes)</th>
                   <th className="px-4 py-3 font-medium">Estado</th>
-                  <th className="px-4 py-3 font-medium">Mercado Pago</th>
                   <th className="px-4 py-3 font-medium">Facturación</th>
                   <th className="px-4 py-3 font-medium"></th>
                 </tr>
@@ -306,20 +304,6 @@ export default function BlendAdminClient() {
                     </td>
                     <td className="px-4 py-3">
                       <Link
-                        href={`/blend-admin/tenants/${t.id}#mercadopago`}
-                        title="Cambiar desde la ficha del local"
-                        className={
-                          "inline-block rounded-full px-3 py-1 text-xs font-semibold " +
-                          (t.mpUserId
-                            ? "bg-blue-100 text-blue-700"
-                            : "bg-neutral-200 text-neutral-600")
-                        }
-                      >
-                        {t.mpUserId ? "✓ Conectado" : "No conectado"}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link
                         href={`/blend-admin/tenants/${t.id}#facturacion`}
                         title="Cambiar desde la ficha del local"
                       >
@@ -339,7 +323,7 @@ export default function BlendAdminClient() {
                 ))}
                 {tenants.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-6 text-center text-neutral-400">
+                    <td colSpan={7} className="px-4 py-6 text-center text-neutral-400">
                       Todavía no hay locales cargados.
                     </td>
                   </tr>

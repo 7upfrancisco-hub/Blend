@@ -23,9 +23,13 @@ function cutoff(): Date {
 }
 
 // Filtro base: pedido sin aceptar, con pago MP que no se confirmó.
+// `providerRef` no nulo = se creó un link de pago de Mercado Pago (cobro
+// automático, hoy sin uso). Un pedido de Mercado Pago MANUAL (el cliente
+// transfiere al alias y el local confirma a mano) nunca tiene providerRef, así
+// que este barrido jamás lo cancela.
 const UNPAID_MP: Prisma.OrderWhereInput = {
   status: "PENDING",
-  payment: { provider: "MP", status: { not: "CONFIRMED" } },
+  payment: { provider: "MP", status: { not: "CONFIRMED" }, providerRef: { not: null } },
 };
 
 // Cancela los pedidos MP sin pagar de más de PHANTOM_ORDER_HOURS. Idempotente.

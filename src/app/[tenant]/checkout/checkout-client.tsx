@@ -33,15 +33,24 @@ interface PublicSettings {
   prepTimePickupMinutes: number;
 }
 
-// Lo que elige el cliente. "TRANSFER" se resuelve al confirmar: si el local
-// tiene Mercado Pago activo, va por MP (redirección + confirmación automática por
-// webhook); si no, cae a transferencia bancaria manual (alias/CBU).
-type PaymentMethod = "CASH" | "TRANSFER";
+// Lo que elige el cliente. Los tres los confirma el local a mano:
+//  - CASH: efectivo.
+//  - TRANSFER: transferencia bancaria al alias del local.
+//  - MP: transferencia desde Mercado Pago al alias del local (al confirmar, el
+//    cliente pasa a una pantalla con el alias para copiar y abrir Mercado Pago).
+type PaymentMethod = "CASH" | "TRANSFER" | "MP";
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: "Efectivo",
   TRANSFER: "Transferencia",
+  MP: "Mercado Pago",
 };
+
+const PAYMENT_PROVIDER_BY_METHOD = {
+  CASH: "CASH",
+  TRANSFER: "BANK_TRANSFER",
+  MP: "MP",
+} as const;
 
 // Código de país para el teléfono. Argentina por defecto; el resto cubre los
 // países desde donde razonablemente puede pedir un cliente del local.
@@ -136,11 +145,8 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
       .finally(() => setCheckingZone(false));
   }
 
-  // "Transferencia" va por Mercado Pago solo si el local lo tiene activo.
-  const mpTransfer = paymentMethod === "TRANSFER" && !!settings?.mpEnabled;
-  // Medio de pago real (el que ve el server): CASH, o MP/transferencia
-  // bancaria manual según si el local tiene Mercado Pago activo.
-  const provider = paymentMethod === "CASH" ? "CASH" : mpTransfer ? "MP" : "BANK_TRANSFER";
+  // Medio de pago real (el que ve el server).
+  const provider = PAYMENT_PROVIDER_BY_METHOD[paymentMethod];
 
   // Descuentos automáticos (Directo/Combo/Método de pago/Envío gratis): se
   // recalculan solos con cada cambio del carrito o el medio de pago, sin que
@@ -229,23 +235,22 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [automatic.itemsTotal]);
 
-  // El default es "CASH". Si Efectivo está apagado, se pasa solo a
-  // Transferencia apenas llega settings (y viceversa, por si algún día el
-  // default cambiara) — sin esto, un cliente que nunca toca el selector de
-  // medio de pago terminaría intentando pagar con algo que el local apagó.
-  // Deliberadamente solo depende de `settings` (no de `paymentMethod`): así
-  // corrige el default una vez al cargar, sin pelearse con un click manual
-  // del cliente después.
+  // El default es "CASH". Si el medio elegido no está disponible (apagado, o
+  // sin alias cargado), se pasa solo al primero que sí lo esté apenas llega
+  // settings — sin esto, un cliente que nunca toca el selector terminaría
+  // intentando pagar con algo que el local no ofrece. Deliberadamente solo
+  // depende de `settings` (no de `paymentMethod`): corrige el default una vez
+  // al cargar, sin pelearse con un click manual del cliente después.
   useEffect(() => {
     if (!settings) return;
-    if (paymentMethod === "CASH" && !settings.cashEnabled) {
-      setPaymentMethod("TRANSFER");
-    } else if (
-      paymentMethod === "TRANSFER" &&
-      !settings.mpEnabled &&
-      !settings.bankTransferEnabled
-    ) {
-      setPaymentMethod("CASH");
+    const available: Record<PaymentMethod, boolean> = {
+      CASH: settings.cashEnabled,
+      TRANSFER: settings.bankTransferEnabled,
+      MP: settings.mpEnabled,
+    };
+    if (!available[paymentMethod]) {
+      const first = (Object.keys(available) as PaymentMethod[]).find((m) => available[m]);
+      if (first) setPaymentMethod(first);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
@@ -258,11 +263,13 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     (orderType === "DELIVERY"
       ? !settings.deliveryEnabled
       : !settings.pickupEnabled);
-  // "Transferencia" (la pill) solo sirve si alguna de las dos formas que
-  // puede tomar (MP real, o transferencia manual con alias) está prendida.
+  // El server ya combina cada medio con si el local lo prendió y, para
+  // Transferencia y Mercado Pago, con que tenga el alias cargado.
   const showCashPill = !settings || settings.cashEnabled;
-  const showTransferPill = !settings || settings.mpEnabled || settings.bankTransferEnabled;
-  const noPaymentMethods = !!settings && !showCashPill && !showTransferPill;
+  const showTransferPill = !settings || settings.bankTransferEnabled;
+  const showMpPill = !settings || settings.mpEnabled;
+  const noPaymentMethods =
+    !!settings && !showCashPill && !showTransferPill && !showMpPill;
 
   const orderBlocked = storeClosed || channelPaused || noPaymentMethods;
   const orderBlockedReason = storeClosed
@@ -324,24 +331,6 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
           })),
         }),
       });
-      if (provider === "MP") {
-        // El pedido ya existe (pendiente y oculto para la cocina). Pedimos el
-        // link de pago y mandamos al cliente a Mercado Pago. Si la creación del
-        // link falla, lo llevamos al seguimiento para que reintente. El webhook
-        // confirma el pago y recién ahí el pedido llega a la comanda.
-        clear();
-        try {
-          const { initPoint } = await apiFetch<{ initPoint: string }>(
-            "/api/payments/mercadopago",
-            { method: "POST", body: JSON.stringify({ orderId: order.id }) }
-          );
-          window.location.href = initPoint;
-        } catch {
-          router.push(`/${tenantSlug}/pedido/${order.id}`);
-        }
-        return;
-      }
-
       clear();
       router.push(`/${tenantSlug}/pedido/${order.id}`);
     } catch (err) {
@@ -478,7 +467,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
 
           <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm">
             <h2 className="font-semibold text-fg">Método de pago</h2>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {showCashPill && (
                 <button
                   type="button"
@@ -497,6 +486,15 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                   Transferencia
                 </button>
               )}
+              {showMpPill && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("MP")}
+                  className={pillClass(paymentMethod === "MP")}
+                >
+                  Mercado Pago
+                </button>
+              )}
             </div>
             {paymentMethod === "CASH" && (
               <input
@@ -507,20 +505,20 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                 className={inputClass}
               />
             )}
-            {paymentMethod === "TRANSFER" && mpTransfer && (
-              <p className="rounded-lg bg-surface-2 p-3 text-sm text-fg">
-                Al confirmar te llevamos a Mercado Pago para pagar por
-                transferencia, billetera o tarjeta. El pedido entra a la cocina
-                recién cuando se acredita el pago.
-              </p>
-            )}
-            {paymentMethod === "TRANSFER" && !mpTransfer && (
+            {paymentMethod === "TRANSFER" && (
               <div className="rounded-lg bg-surface-2 p-3 text-sm text-fg">
                 Transferí a este alias/CBU y aclaralo con tu nombre:
                 <p className="mt-1 font-mono font-semibold text-accent">
                   {settings?.bankAlias ?? "Consultá el alias al confirmar"}
                 </p>
               </div>
+            )}
+            {paymentMethod === "MP" && (
+              <p className="rounded-lg bg-surface-2 p-3 text-sm text-fg">
+                Al confirmar te mostramos el alias de {settings?.storeName ?? "el local"}{" "}
+                para que lo copies y transfieras desde Mercado Pago. El local
+                confirma tu pago a mano.
+              </p>
             )}
           </section>
 
@@ -637,9 +635,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
             {orderBlocked
               ? "Pedidos pausados"
               : submitting
-                ? mpTransfer
-                  ? "Redirigiendo a Mercado Pago..."
-                  : "Enviando..."
+                ? "Enviando..."
                 : `Pagar ${formatCurrency(total)} (${PAYMENT_METHOD_LABELS[paymentMethod]})`}
           </button>
         </form>

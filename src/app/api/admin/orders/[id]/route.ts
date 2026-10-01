@@ -99,18 +99,8 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    if (
-      existing.payment.provider !== "CASH" &&
-      existing.payment.provider !== "BANK_TRANSFER"
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Este medio de pago se confirma automáticamente, no se puede marcar cobrado a mano.",
-        },
-        { status: 400 }
-      );
-    }
+    // Efectivo, transferencia y Mercado Pago (por alias) los confirma el local
+    // a mano: ninguno de los tres tiene confirmación automática.
   }
 
   try {

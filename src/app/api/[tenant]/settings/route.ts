@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMpAvailableForTenant } from "@/lib/payments/mercadopago";
+import { paymentAvailability } from "@/lib/payment-availability";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +47,8 @@ export async function GET(
     footerColor: null,
   };
 
+  const availability = paymentAvailability(settings);
+
   return NextResponse.json({
     storeName: safe.storeName,
     storePhone: safe.storePhone,
@@ -58,8 +60,10 @@ export async function GET(
     storeOpen: safe.storeOpen,
     deliveryEnabled: safe.deliveryEnabled,
     pickupEnabled: safe.pickupEnabled,
-    cashEnabled: safe.cashEnabled,
-    bankTransferEnabled: safe.bankTransferEnabled,
+    // Ya combinados con el alias: Transferencia y Mercado Pago no se ofrecen si
+    // el local no cargó su alias (ver src/lib/payment-availability.ts).
+    cashEnabled: availability.cash,
+    bankTransferEnabled: availability.bankTransfer,
     closedTitle: safe.closedTitle,
     closedMessage: safe.closedMessage,
     closedImageUrl: safe.closedImageUrl,
@@ -70,8 +74,6 @@ export async function GET(
     footerImageLeftUrl: safe.footerImageLeftUrl,
     footerImageRightUrl: safe.footerImageRightUrl,
     footerColor: safe.footerColor,
-    // El checkout solo ofrece MP si hay mock, el local conectó su propia
-    // cuenta, o hay token global de respaldo.
-    mpEnabled: await isMpAvailableForTenant(tenant.id),
+    mpEnabled: availability.mp,
   });
 }

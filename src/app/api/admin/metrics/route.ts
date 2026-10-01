@@ -46,14 +46,10 @@ export async function GET(request: Request) {
   for (const o of orders) {
     byStatus[o.status]++;
     if (o.status === "CANCELLED") continue;
-    // Un pedido con pago de Mercado Pago sin acreditar todavía no cuenta: no
-    // llegó a la cocina (mismo criterio que el listado de /comanda).
-    if (o.payment?.provider === "MP" && o.payment.status !== "CONFIRMED") continue;
     orderCount++;
     revenue += o.total;
-    const manualPayment =
-      o.payment?.provider === "CASH" || o.payment?.provider === "BANK_TRANSFER";
-    if (manualPayment && o.payment?.status !== "CONFIRMED") {
+    // Efectivo, transferencia y Mercado Pago (por alias) los confirma el local a mano.
+    if (o.payment && o.payment.status !== "CONFIRMED") {
       cashPending += o.total;
     }
   }

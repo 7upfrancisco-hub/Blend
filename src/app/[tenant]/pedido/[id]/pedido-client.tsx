@@ -14,6 +14,9 @@ import {
   type OrderDTO,
 } from "@/types";
 
+// A dónde se manda al cliente para transferir (abre la app si la tiene instalada).
+const MERCADO_PAGO_URL = "https://www.mercadopago.com.ar/";
+
 export default function PedidoClient({
   id,
   tenantSlug,
@@ -26,23 +29,48 @@ export default function PedidoClient({
   const [bankAlias, setBankAlias] = useState<string | null>(null);
   const [storePhone, setStorePhone] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [paying, setPaying] = useState(false);
-  const [payError, setPayError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval>>();
 
-  async function payWithMp() {
-    setPaying(true);
-    setPayError(null);
+  // Copia el alias al portapapeles. Tiene que llamarse directo desde el click
+  // (el navegador solo deja copiar durante un gesto del usuario), sin await
+  // antes. El respaldo con execCommand cubre navegadores sin la API moderna.
+  function copyAlias(alias: string) {
+    const done = () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    };
     try {
-      const { initPoint } = await apiFetch<{ initPoint: string }>(
-        "/api/payments/mercadopago",
-        { method: "POST", body: JSON.stringify({ orderId: id }) }
-      );
-      window.location.href = initPoint;
-    } catch (err) {
-      setPayError((err as ApiError).message);
-      setPaying(false);
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(alias).then(done, () => fallbackCopy(alias, done));
+        return;
+      }
+    } catch {
+      /* cae al respaldo */
     }
+    fallbackCopy(alias, done);
+  }
+
+  function fallbackCopy(alias: string, done: () => void) {
+    const el = document.createElement("textarea");
+    el.value = alias;
+    el.setAttribute("readonly", "");
+    el.style.position = "fixed";
+    el.style.opacity = "0";
+    document.body.appendChild(el);
+    el.select();
+    try {
+      if (document.execCommand("copy")) done();
+    } catch {
+      /* el cliente puede seleccionar el alias a mano */
+    }
+    document.body.removeChild(el);
+  }
+
+  // Un solo toque: copia el alias y abre Mercado Pago para pegarlo.
+  function copyAndOpenMp(alias: string) {
+    copyAlias(alias);
+    window.open(MERCADO_PAGO_URL, "_blank", "noopener");
   }
 
   useEffect(() => {
@@ -109,8 +137,9 @@ export default function PedidoClient({
   }
 
   const currentIndex = ORDER_STATUS_FLOW.indexOf(order.status);
-  // Pago con Mercado Pago sin acreditar: el local todavía NO recibió el pedido.
-  const awaitingPayment =
+  // Mercado Pago (transferencia al alias): mismo criterio que la transferencia
+  // bancaria — el local ya recibió el pedido y confirma el cobro a mano.
+  const awaitingMp =
     order.payment?.provider === "MP" &&
     order.payment.status !== "CONFIRMED" &&
     order.status !== "CANCELLED";
@@ -129,7 +158,6 @@ export default function PedidoClient({
       )
     : null;
   const showEta =
-    !awaitingPayment &&
     (order.status === "PENDING" ||
       order.status === "CONFIRMED" ||
       order.status === "IN_PROGRESS");
@@ -179,14 +207,6 @@ export default function PedidoClient({
         {order.status === "CANCELLED" ? (
           <div className="mb-6 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-red-500">
             Este pedido fue cancelado.
-          </div>
-        ) : awaitingPayment ? (
-          <div className="mb-6 rounded-2xl border border-line bg-surface p-4 text-sm text-fg">
-            <p className="font-semibold text-accent">Esperando el pago</p>
-            <p className="mt-1 text-muted">
-              El local recibe tu pedido apenas se acredita el pago en Mercado
-              Pago. Si ya pagaste, puede tardar unos minutos en confirmarse.
-            </p>
           </div>
         ) : (
           <div className="mb-6 flex items-center justify-between">
@@ -277,23 +297,52 @@ export default function PedidoClient({
                   ? "Rechazado"
                   : "Pendiente"}
             </p>
-            {awaitingPayment && (
-              <>
-                <button
-                  onClick={payWithMp}
-                  disabled={paying}
-                  className="mt-3 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover disabled:opacity-60"
-                >
-                  {paying
-                    ? "Redirigiendo..."
-                    : order.payment.status === "FAILED"
-                      ? "Reintentar el pago"
-                      : "Pagar con Mercado Pago"}
-                </button>
-                {payError && (
-                  <p className="mt-2 text-sm text-red-500">{payError}</p>
+            {awaitingMp && (
+              <div className="mt-3 flex flex-col gap-3">
+                {bankAlias ? (
+                  <>
+                    <p className="text-sm text-fg">
+                      Para pagar, transferí{" "}
+                      <span className="font-semibold">{formatCurrency(order.total)}</span>{" "}
+                      a este alias desde Mercado Pago:
+                    </p>
+                    <p className="select-all rounded-lg bg-surface-2 px-3 py-2 text-center font-mono text-lg font-semibold text-accent">
+                      {bankAlias}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => copyAndOpenMp(bankAlias)}
+                      className="rounded-lg bg-accent-solid px-4 py-3 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
+                    >
+                      Copiar alias y abrir Mercado Pago
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyAlias(bankAlias)}
+                      className="w-fit text-sm font-medium text-muted underline hover:text-fg"
+                    >
+                      {copied ? "¡Alias copiado!" : "Solo copiar el alias"}
+                    </button>
+                    <p className="text-xs text-muted">
+                      Cuando el local vea tu transferencia, confirma el pago.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted">
+                    Consultale al local el alias para transferir.
+                  </p>
                 )}
-              </>
+                {receiptWaLink && (
+                  <a
+                    href={receiptWaLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit rounded-lg border border-line px-4 py-2 text-sm font-semibold text-fg hover:bg-surface-2"
+                  >
+                    Enviar comprobante por WhatsApp
+                  </a>
+                )}
+              </div>
             )}
             {awaitingBankTransfer && (
               <div className="mt-3 flex flex-col gap-2">
