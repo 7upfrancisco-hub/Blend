@@ -47,3 +47,28 @@ export function unlockDoorbell() {
   const c = getCtx();
   if (c && c.state === "suspended") void c.resume();
 }
+
+// Alarma de "sin conexión" para /comanda: tres pitidos cortos y agudos, bien
+// distintos del "ding-dong" de un pedido nuevo, para que no se confundan.
+function beep(c: AudioContext, at: number, freq: number) {
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = "square";
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(0.25, at + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+  osc.connect(gain).connect(c.destination);
+  osc.start(at);
+  osc.stop(at + 0.25);
+}
+
+export function playAlarm() {
+  const c = getCtx();
+  if (!c) return;
+  if (c.state === "suspended") void c.resume();
+  const t = c.currentTime;
+  beep(c, t, 880);
+  beep(c, t + 0.3, 880);
+  beep(c, t + 0.6, 880);
+}

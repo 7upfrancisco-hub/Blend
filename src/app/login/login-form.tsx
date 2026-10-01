@@ -12,7 +12,11 @@ export default function LoginForm() {
   const [password, setPassword] = useState("");
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(
-    searchParams.get("disabled") ? "Este local está desactivado. Contactá a Blend." : null
+    searchParams.get("disabled")
+      ? "Este local está desactivado. Contactá a Blend."
+      : searchParams.get("expired")
+        ? "Tu sesión venció. Volvé a entrar para seguir."
+        : null
   );
   const [loading, setLoading] = useState(false);
   const router = useRouter();

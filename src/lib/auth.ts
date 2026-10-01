@@ -3,6 +3,13 @@ import { SignJWT, jwtVerify } from "jose";
 // Sesión de un tenant (login de un local, /login -> /admin, /comanda).
 export const SESSION_COOKIE = "blend_session";
 
+// La sesión de un local dura 7 días SIN USO: cada vez que se la usa y ya pasó
+// más de una hora desde que se emitió, middleware.ts la renueva por otros 7
+// días (ver ahí). Así una comanda en uso nunca vence en plena jornada, y solo
+// pide la contraseña de nuevo después de 7 días sin tocar el panel.
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+export const SESSION_RENEW_AFTER_SECONDS = 60 * 60;
+
 export interface SessionPayload {
   // Username del User logueado (para mostrar/loguear, no para autorizar).
   sub: string;
@@ -44,13 +51,17 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
 // scopear cada query por el local correspondiente.
 export async function verifySessionToken(
   token: string
-): Promise<SessionPayload | null> {
+): Promise<(SessionPayload & { iat?: number }) | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
     if (typeof payload.sub !== "string" || typeof payload.tenantId !== "string") {
       return null;
     }
-    return { sub: payload.sub, tenantId: payload.tenantId };
+    return {
+      sub: payload.sub,
+      tenantId: payload.tenantId,
+      iat: typeof payload.iat === "number" ? payload.iat : undefined,
+    };
   } catch {
     return null;
   }

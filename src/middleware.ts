@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
+  createSessionToken,
   verifySessionToken,
   verifySuperAdminSessionToken,
   SESSION_COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+  SESSION_RENEW_AFTER_SECONDS,
   SUPERADMIN_SESSION_COOKIE,
 } from "@/lib/auth";
 import { TENANT_HEADER } from "@/lib/tenant";
@@ -134,5 +137,26 @@ export async function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete(TENANT_HEADER);
   headers.set(TENANT_HEADER, session.tenantId);
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+
+  // Renovación con el uso: si la sesión se emitió hace más de una hora, se
+  // emite una nueva por otros 7 días. La comanda consulta cada pocos segundos,
+  // así que una comanda abierta nunca llega a vencer; la contraseña solo se
+  // vuelve a pedir tras 7 días sin usar el panel. (Cada hora y no en cada
+  // request, para no firmar un token nuevo en cada consulta.)
+  const ageSeconds = Math.floor(Date.now() / 1000) - (session.iat ?? 0);
+  if (ageSeconds > SESSION_RENEW_AFTER_SECONDS) {
+    const fresh = await createSessionToken({
+      sub: session.sub,
+      tenantId: session.tenantId,
+    });
+    response.cookies.set(SESSION_COOKIE, fresh, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    });
+  }
+  return response;
 }

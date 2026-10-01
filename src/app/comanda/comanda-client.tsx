@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { normalizeArPhone, whatsappLink } from "@/lib/phone";
-import { playDoorbell, unlockDoorbell } from "@/lib/doorbell";
+import { playAlarm, playDoorbell, unlockDoorbell } from "@/lib/doorbell";
 import { buildDriverMessage } from "@/lib/driver-message";
 import {
   buildComandaTicket,
@@ -62,6 +62,15 @@ const BOARD_COLUMNS: OrderStatus[] = [
 ];
 
 const POLL_MS = 5000;
+// Sin conexión: tras 3 consultas seguidas fallidas, o si pasan más de 20 s sin
+// una respuesta buena (internet caído, servidor con error, pestaña frenada), la
+// comanda lo avisa con un cartel grande y una alarma — antes solo aparecía un
+// renglón chico de error que nadie veía.
+const OFFLINE_AFTER_FAILURES = 3;
+const OFFLINE_AFTER_MS = 20_000;
+const FETCH_TIMEOUT_MS = 10_000;
+const ALARM_EVERY_MS = 6000;
+const OFFLINE_DISMISS_MS = 60_000;
 // Preferencia del timbre de pedidos nuevos (persiste en el navegador del local).
 const SOUND_KEY = "blend-comanda-sound";
 // Tras una acción manual, ignoramos el resultado del próximo poll un rato para
@@ -233,6 +242,13 @@ export default function ComandaClient() {
   const [editTarget, setEditTarget] = useState<OrderDTO | null>(null);
   const [drivers, setDrivers] = useState<DriverDTO[]>([]);
   const suppressPollUntil = useRef(0);
+  // Seguimiento de la conexión (ver OFFLINE_AFTER_*).
+  const lastOkAt = useRef(Date.now());
+  const failures = useRef(0);
+  const [offline, setOffline] = useState(false);
+  // El cartel se puede ocultar un minuto para ver/usar los pedidos que ya están
+  // en pantalla; vuelve solo si sigue sin conexión.
+  const [offlineHidden, setOfflineHidden] = useState(false);
   // Ids de pedidos ya vistos; null hasta la primera carga (que no hace sonar nada).
   const seenOrderIds = useRef<Set<string> | null>(null);
   // Espejo de `soundOn` para leerlo dentro de `load` sin recrear el callback.
@@ -244,8 +260,17 @@ export default function ComandaClient() {
   }
 
   const load = useCallback(async () => {
+    // Sin timeout, una consulta colgada dejaba la comanda "esperando" sin
+    // marcar error nunca.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const data = await apiFetch<OrderDTO[]>("/api/orders");
+      const data = await apiFetch<OrderDTO[]>("/api/orders", {
+        signal: controller.signal,
+      });
+      failures.current = 0;
+      lastOkAt.current = Date.now();
+      setOffline(false);
       if (Date.now() < suppressPollUntil.current) return;
 
       // Timbre: suena si aparece un pedido nuevo en PENDING. La primera carga
@@ -267,6 +292,10 @@ export default function ComandaClient() {
       setLastSync(Date.now());
     } catch (err) {
       setError((err as ApiError).message);
+      failures.current += 1;
+      if (failures.current >= OFFLINE_AFTER_FAILURES) setOffline(true);
+    } finally {
+      clearTimeout(timeout);
     }
   }, []);
 
@@ -275,6 +304,60 @@ export default function ComandaClient() {
     const id = setInterval(load, POLL_MS);
     return () => clearInterval(id);
   }, [load]);
+
+  // Vigilante: si pasan más de 20 s sin una respuesta buena (aunque no haya
+  // llegado a fallar nada, por ejemplo con la pestaña frenada), se da la alarma.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (Date.now() - lastOkAt.current > OFFLINE_AFTER_MS) setOffline(true);
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  // Alarma repetida mientras no haya conexión (respeta el botón de silenciar).
+  useEffect(() => {
+    if (!offline || offlineHidden) return;
+    if (soundOnRef.current) playAlarm();
+    const id = setInterval(() => {
+      if (soundOnRef.current) playAlarm();
+    }, ALARM_EVERY_MS);
+    return () => clearInterval(id);
+  }, [offline, offlineHidden]);
+
+  function hideOfflineBanner() {
+    setOfflineHidden(true);
+    setTimeout(() => setOfflineHidden(false), OFFLINE_DISMISS_MS);
+  }
+
+  // Pantalla siempre encendida mientras la comanda está abierta: una tablet que
+  // se duerme frena las consultas y el sonido, y los pedidos pasan sin verse.
+  // El navegador suelta el bloqueo al ocultarse la pestaña, así que se vuelve a
+  // pedir al volver. Si el navegador no lo soporta, simplemente no hace nada.
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    async function acquire() {
+      try {
+        if (
+          "wakeLock" in navigator &&
+          document.visibilityState === "visible" &&
+          (!lock || lock.released)
+        ) {
+          lock = await navigator.wakeLock.request("screen");
+        }
+      } catch {
+        /* sin soporte o sin permiso: se sigue sin bloqueo */
+      }
+    }
+    acquire();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") acquire();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      lock?.release().catch(() => {});
+    };
+  }, []);
 
   // Reloj para que los "hace X min" avancen sin depender del poll.
   useEffect(() => {
@@ -652,6 +735,45 @@ export default function ComandaClient() {
 
   return (
     <div className="min-h-screen bg-white">
+      {offline && !offlineHidden && (
+        <div
+          role="alert"
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-red-600 px-6 text-center text-white"
+        >
+          <p className="text-6xl" aria-hidden="true">
+            ⚠️
+          </p>
+          <p className="text-4xl font-extrabold">SIN CONEXIÓN</p>
+          <p className="max-w-md text-lg">
+            No estás recibiendo pedidos nuevos. Revisá el internet de este
+            equipo. Seguimos reintentando solos y esto desaparece apenas vuelva.
+          </p>
+          {lastSync && (
+            <p className="text-sm opacity-90">
+              Último dato recibido a las{" "}
+              {new Date(lastSync).toLocaleTimeString("es-AR", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+              })}
+            </p>
+          )}
+          <div className="mt-2 flex flex-wrap justify-center gap-3">
+            <button
+              onClick={load}
+              className="rounded-lg bg-white px-5 py-3 font-semibold text-red-700 hover:bg-red-50"
+            >
+              Reintentar ahora
+            </button>
+            <button
+              onClick={hideOfflineBanner}
+              className="rounded-lg border border-white/70 px-5 py-3 font-semibold text-white hover:bg-red-700"
+            >
+              Ver pedidos en pantalla (1 min)
+            </button>
+          </div>
+        </div>
+      )}
       <AdminHeader
         subtitle={
           <span className="text-sm text-neutral-500">
