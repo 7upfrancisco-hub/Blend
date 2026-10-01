@@ -20,6 +20,35 @@ export const config = {
   ],
 };
 
+// Local desactivado desde /blend-admin: su sesión deja de servir. El middleware
+// corre en Edge y no puede usar Prisma, así que le pregunta a una ruta interna
+// (con AUTH_SECRET como clave) y guarda la respuesta 30 s por instancia — la
+// comanda consulta cada pocos segundos y no hace falta preguntar en cada una.
+// Si la consulta falla, se deja pasar (fail-open): un problema nuestro no debe
+// cortarle el servicio a un local en plena atención.
+const ACTIVE_TTL_MS = 30_000;
+const activeCache = new Map<string, { active: boolean; at: number }>();
+
+async function isTenantActive(tenantId: string, origin: string): Promise<boolean> {
+  const hit = activeCache.get(tenantId);
+  if (hit && Date.now() - hit.at < ACTIVE_TTL_MS) return hit.active;
+  try {
+    const res = await fetch(
+      `${origin}/api/internal/tenant-active?id=${encodeURIComponent(tenantId)}`,
+      {
+        headers: { "x-internal-key": process.env.AUTH_SECRET ?? "" },
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return true;
+    const { active } = (await res.json()) as { active: boolean };
+    activeCache.set(tenantId, { active, at: Date.now() });
+    return active;
+  } catch {
+    return true;
+  }
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -92,6 +121,20 @@ export async function middleware(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (!(await isTenantActive(session.tenantId, request.nextUrl.origin))) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Este local está desactivado. Contactá a Blend." },
+        { status: 403 }
+      );
+    }
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("disabled", "1");
+    const response = NextResponse.redirect(loginUrl);
+    response.cookies.delete(SESSION_COOKIE);
+    return response;
   }
 
   // Propaga el tenant de la sesión a la route handler vía un header interno

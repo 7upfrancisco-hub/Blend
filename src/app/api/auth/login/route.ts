@@ -24,12 +24,22 @@ export async function POST(request: Request) {
 
   const user = await prisma.user.findUnique({
     where: { username: body.username },
+    include: { tenant: { select: { active: true } } },
   });
 
   if (!user || !(await bcrypt.compare(body.password, user.passwordHash))) {
     return NextResponse.json(
       { error: "Usuario o contraseña incorrectos." },
       { status: 401 }
+    );
+  }
+
+  // Recién después de validar la contraseña (así no se puede averiguar qué
+  // usuarios existen o están desactivados sin conocerla).
+  if (!user.tenant.active) {
+    return NextResponse.json(
+      { error: "Este local está desactivado. Contactá a Blend." },
+      { status: 403 }
     );
   }
 

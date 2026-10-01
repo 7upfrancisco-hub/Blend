@@ -56,6 +56,17 @@ export async function PATCH(
     );
   }
 
+  // Un id de opción que no es de ESTE grupo (por ejemplo, de otro local: los
+  // ids salen de la carta pública) no se acepta: sin esto, el update de más
+  // abajo, que busca solo por id, modificaba opciones ajenas.
+  const ownOptionIds = new Set(existing.options.map((o) => o.id));
+  if (options?.some((o) => o.id && !ownOptionIds.has(o.id))) {
+    return NextResponse.json(
+      { error: "Alguna opción no pertenece a este grupo. Refrescá la pantalla y probá de nuevo." },
+      { status: 400 }
+    );
+  }
+
   const group = await prisma.$transaction(async (tx) => {
     await tx.modifierGroup.update({ where: { id: params.id }, data: scalars });
 
@@ -70,8 +81,8 @@ export async function PATCH(
       }
       for (const option of options) {
         if (option.id) {
-          await tx.modifierOption.update({
-            where: { id: option.id },
+          await tx.modifierOption.updateMany({
+            where: { id: option.id, groupId: params.id },
             data: {
               title: option.title,
               price: option.price,

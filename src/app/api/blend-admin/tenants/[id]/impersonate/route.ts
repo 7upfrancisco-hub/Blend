@@ -22,6 +22,13 @@ export async function POST(
     return NextResponse.json({ error: "El local no existe." }, { status: 404 });
   }
 
+  if (!tenant.active) {
+    return NextResponse.json(
+      { error: "El local está desactivado. Activalo para poder entrar." },
+      { status: 409 }
+    );
+  }
+
   const token = await createSessionToken({
     // Se identifica como soporte de Blend en el JWT (para que se distinga en
     // logs de un login real de ese local), no como el usuario real del tenant.
