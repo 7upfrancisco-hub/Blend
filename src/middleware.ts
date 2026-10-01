@@ -66,21 +66,10 @@ export async function middleware(request: NextRequest) {
     const isLogoutRoute = pathname === "/api/blend-admin/logout";
     if (isLoginRoute || isLogoutRoute) return NextResponse.next();
 
-    // GET .../mercadopago/connect no es un fetch: el botón "Conectar con
-    // Mercado Pago" de /blend-admin hace una navegación real de la ventana
-    // (tiene que terminar en la pantalla de autorización de MP), igual que
-    // cualquier página normal. Si la sesión venció justo ahí, tiene que
-    // redirigir a /blend-admin/login como cualquier página — un 401 JSON
-    // deja al usuario mirando una pantalla en blanco sin forma de volver.
-    const isMpConnectNavigation =
-      request.method === "GET" &&
-      /^\/api\/blend-admin\/tenants\/[^/]+\/mercadopago\/connect$/.test(pathname);
-    const isApiJsonRoute = pathname.startsWith("/api/") && !isMpConnectNavigation;
-
     const token = request.cookies.get(SUPERADMIN_SESSION_COOKIE)?.value;
     const session = token ? await verifySuperAdminSessionToken(token) : null;
     if (!session) {
-      if (isApiJsonRoute) {
+      if (pathname.startsWith("/api/")) {
         return NextResponse.json({ error: "No autorizado." }, { status: 401 });
       }
       const loginUrl = new URL("/blend-admin/login", request.url);
