@@ -362,7 +362,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     (active ? "bg-accent-solid text-on-accent" : "border border-line text-muted");
 
   const inputClass =
-    "rounded-lg border border-line bg-surface-2 px-4 py-2 focus:border-accent focus:outline-none";
+    "min-w-0 rounded-lg border border-line bg-surface-2 px-4 py-2 focus:border-accent focus:outline-none";
 
   return (
     <div className="storefront">
