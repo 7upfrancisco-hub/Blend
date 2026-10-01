@@ -14,8 +14,43 @@ import {
   type OrderDTO,
 } from "@/types";
 
-// A dónde se manda al cliente para transferir (abre la app si la tiene instalada).
-const MERCADO_PAGO_URL = "https://www.mercadopago.com.ar/";
+// Mercado Pago: se intenta abrir la APP del cliente (no el navegador).
+//  - Android: intent con el paquete de la app; si no la tiene, Chrome cae solo
+//    a la web (S.browser_fallback_url).
+//  - iPhone: esquema propio de la app; si no se abre (la página sigue a la
+//    vista pasado un instante), se cae a la web.
+//  - Computadora: la web, en otra pestaña.
+// La app no publica un enlace directo a "transferir": abre su inicio, y desde
+// ahí el cliente pega el alias (ya copiado).
+const MERCADO_PAGO_WEB = "https://www.mercadopago.com.ar/";
+const MERCADO_PAGO_ANDROID_INTENT = `intent://#Intent;scheme=mercadopago;package=com.mercadopago.wallet;S.browser_fallback_url=${encodeURIComponent(
+  MERCADO_PAGO_WEB
+)};end`;
+
+function openMercadoPago() {
+  const ua = navigator.userAgent;
+  const isAndroid = /Android/i.test(ua);
+  const isIos =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  if (isAndroid) {
+    window.location.href = MERCADO_PAGO_ANDROID_INTENT;
+    return;
+  }
+  if (isIos) {
+    const startedAt = Date.now();
+    window.location.href = "mercadopago://";
+    setTimeout(() => {
+      // Si la app se abrió, este timer se demora y no entra acá.
+      if (document.visibilityState === "visible" && Date.now() - startedAt < 2000) {
+        window.location.href = MERCADO_PAGO_WEB;
+      }
+    }, 1500);
+    return;
+  }
+  window.open(MERCADO_PAGO_WEB, "_blank", "noopener");
+}
 
 export default function PedidoClient({
   id,
@@ -67,10 +102,10 @@ export default function PedidoClient({
     document.body.removeChild(el);
   }
 
-  // Un solo toque: copia el alias y abre Mercado Pago para pegarlo.
+  // Un solo toque: copia el alias y abre la app de Mercado Pago para pegarlo.
   function copyAndOpenMp(alias: string) {
     copyAlias(alias);
-    window.open(MERCADO_PAGO_URL, "_blank", "noopener");
+    openMercadoPago();
   }
 
   useEffect(() => {
@@ -314,7 +349,7 @@ export default function PedidoClient({
                       onClick={() => copyAndOpenMp(bankAlias)}
                       className="rounded-lg bg-accent-solid px-4 py-3 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
                     >
-                      Copiar alias y abrir Mercado Pago
+                      Copiar alias y abrir la app de Mercado Pago
                     </button>
                     <button
                       type="button"
