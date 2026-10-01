@@ -17,7 +17,14 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const blendAdminUrl = new URL("/blend-admin", baseUrl());
+  // El state firmado dice a qué local volver: la conexión se maneja desde la
+  // ficha del local (/blend-admin/tenants/<id>), no desde el dashboard. Sin un
+  // state válido no se sabe de qué local se trata y se vuelve al dashboard.
+  const verified = state ? await verifyMpOAuthStateToken(state) : null;
+  const blendAdminUrl = new URL(
+    verified ? `/blend-admin/tenants/${verified.tenantId}` : "/blend-admin",
+    baseUrl()
+  );
 
   if (url.searchParams.get("error")) {
     // El dueño del local canceló la autorización en Mercado Pago.
@@ -30,7 +37,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(blendAdminUrl);
   }
 
-  const verified = await verifyMpOAuthStateToken(state);
   if (!verified) {
     blendAdminUrl.searchParams.set("mpError", "state_invalido");
     return NextResponse.redirect(blendAdminUrl);

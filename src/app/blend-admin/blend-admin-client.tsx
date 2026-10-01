@@ -51,8 +51,6 @@ export default function BlendAdminClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [enteringId, setEnteringId] = useState<string | null>(null);
-  const [mpMessage, setMpMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [disconnectingMpId, setDisconnectingMpId] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
@@ -83,28 +81,6 @@ export default function BlendAdminClient() {
   }
 
   useEffect(load, []);
-
-  // Mensaje de éxito/error al volver de /api/mercadopago/oauth/callback
-  // (redirige acá con ?mpConnected=<tenantId> o ?mpError=<motivo>).
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const connected = params.get("mpConnected");
-    const mpError = params.get("mpError");
-    if (connected) {
-      setMpMessage({ ok: true, text: "Mercado Pago conectado correctamente." });
-    } else if (mpError) {
-      const reasons: Record<string, string> = {
-        cancelado: "Se canceló la autorización en Mercado Pago.",
-        faltan_parametros: "Mercado Pago no mandó los parámetros esperados.",
-        state_invalido: "El enlace de autorización venció o no es válido — probá de nuevo.",
-        intercambio_fallo: "Mercado Pago rechazó la conexión.",
-      };
-      setMpMessage({ ok: false, text: reasons[mpError] ?? "No se pudo conectar Mercado Pago." });
-    }
-    if (connected || mpError) {
-      window.history.replaceState({}, "", "/blend-admin");
-    }
-  }, []);
 
   const kpis = useMemo(() => {
     const active = tenants.filter((t) => t.active).length;
@@ -139,38 +115,6 @@ export default function BlendAdminClient() {
       setFormError((err as ApiError).message);
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function toggleActive(t: TenantRow) {
-    setTenants((prev) =>
-      prev.map((x) => (x.id === t.id ? { ...x, active: !x.active } : x))
-    );
-    try {
-      await apiFetch(`/api/blend-admin/tenants/${t.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ active: !t.active }),
-      });
-    } catch (err) {
-      setTenants((prev) =>
-        prev.map((x) => (x.id === t.id ? { ...x, active: t.active } : x))
-      );
-      setError((err as ApiError).message);
-    }
-  }
-
-  async function disconnectMp(t: TenantRow) {
-    if (!confirm(`¿Desconectar la cuenta de Mercado Pago de "${t.name}"?`)) return;
-    setDisconnectingMpId(t.id);
-    try {
-      await apiFetch(`/api/blend-admin/tenants/${t.id}/mercadopago`, { method: "DELETE" });
-      setTenants((prev) =>
-        prev.map((x) => (x.id === t.id ? { ...x, mpUserId: null } : x))
-      );
-    } catch (err) {
-      setError((err as ApiError).message);
-    } finally {
-      setDisconnectingMpId(null);
     }
   }
 
@@ -306,22 +250,6 @@ export default function BlendAdminClient() {
           </form>
         )}
 
-        {mpMessage && (
-          <div
-            className={
-              "mb-4 flex items-center justify-between rounded-xl border p-3 text-sm " +
-              (mpMessage.ok
-                ? "border-green-200 bg-green-50 text-green-800"
-                : "border-red-200 bg-red-50 text-red-700")
-            }
-          >
-            <span>{mpMessage.text}</span>
-            <button onClick={() => setMpMessage(null)} className="font-medium underline">
-              Cerrar
-            </button>
-          </div>
-        )}
-
         {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
         {loading ? (
@@ -363,40 +291,32 @@ export default function BlendAdminClient() {
                       {formatCurrency(t.revenueThisMonth)}
                     </td>
                     <td className="px-4 py-3">
-                      <button
-                        onClick={() => toggleActive(t)}
+                      <Link
+                        href={`/blend-admin/tenants/${t.id}`}
+                        title="Cambiar desde la ficha del local"
                         className={
-                          "rounded-full px-3 py-1 text-xs font-semibold " +
+                          "inline-block rounded-full px-3 py-1 text-xs font-semibold " +
                           (t.active
-                            ? "bg-green-100 text-green-700 hover:bg-green-200"
-                            : "bg-neutral-200 text-neutral-600 hover:bg-neutral-300")
+                            ? "bg-green-100 text-green-700"
+                            : "bg-neutral-200 text-neutral-600")
                         }
                       >
                         {t.active ? "Activo" : "Inactivo"}
-                      </button>
+                      </Link>
                     </td>
                     <td className="px-4 py-3">
-                      {t.mpUserId ? (
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
-                            ✓ Conectado
-                          </span>
-                          <button
-                            onClick={() => disconnectMp(t)}
-                            disabled={disconnectingMpId === t.id}
-                            className="text-xs font-medium text-neutral-500 hover:underline disabled:opacity-50"
-                          >
-                            {disconnectingMpId === t.id ? "..." : "Desconectar"}
-                          </button>
-                        </div>
-                      ) : (
-                        <a
-                          href={`/api/blend-admin/tenants/${t.id}/mercadopago/connect`}
-                          className="text-xs font-semibold text-navy-700 hover:underline"
-                        >
-                          Conectar
-                        </a>
-                      )}
+                      <Link
+                        href={`/blend-admin/tenants/${t.id}#mercadopago`}
+                        title="Cambiar desde la ficha del local"
+                        className={
+                          "inline-block rounded-full px-3 py-1 text-xs font-semibold " +
+                          (t.mpUserId
+                            ? "bg-blue-100 text-blue-700"
+                            : "bg-neutral-200 text-neutral-600")
+                        }
+                      >
+                        {t.mpUserId ? "✓ Conectado" : "No conectado"}
+                      </Link>
                     </td>
                     <td className="px-4 py-3">
                       <Link

@@ -26,6 +26,7 @@ interface TenantDetail {
     instagramHandle: string | null;
     tiktokHandle: string | null;
     bankAlias: string | null;
+    mpUserId: string | null;
   } | null;
   menu: { categoryCount: number; productCount: number };
   customerCount: number;
@@ -148,12 +149,80 @@ export default function TenantDetailClient({
   const [slugValue, setSlugValue] = useState("");
   const [slugSaving, setSlugSaving] = useState(false);
   const [slugError, setSlugError] = useState<string | null>(null);
+  const [togglingActive, setTogglingActive] = useState(false);
+  const [mpBusy, setMpBusy] = useState(false);
+  const [mpMessage, setMpMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     apiFetch<TenantDetail>(`/api/blend-admin/tenants/${tenantId}`)
       .then(setTenant)
       .catch((err: ApiError) => setError(err.message));
   }, [tenantId]);
+
+  // Mensaje de éxito/error al volver de /api/mercadopago/oauth/callback
+  // (redirige a esta ficha con ?mpConnected=<tenantId> o ?mpError=<motivo>).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get("mpConnected");
+    const mpError = params.get("mpError");
+    if (connected) {
+      setMpMessage({ ok: true, text: "Mercado Pago conectado correctamente." });
+    } else if (mpError) {
+      const reasons: Record<string, string> = {
+        cancelado: "Se canceló la autorización en Mercado Pago.",
+        faltan_parametros: "Mercado Pago no mandó los parámetros esperados.",
+        state_invalido: "El enlace de autorización venció o no es válido — probá de nuevo.",
+        intercambio_fallo: "Mercado Pago rechazó la conexión.",
+      };
+      setMpMessage({ ok: false, text: reasons[mpError] ?? "No se pudo conectar Mercado Pago." });
+    }
+    if (connected || mpError) {
+      window.history.replaceState({}, "", `/blend-admin/tenants/${tenantId}`);
+    }
+  }, [tenantId]);
+
+  async function toggleActive() {
+    if (!tenant) return;
+    if (
+      tenant.active &&
+      !confirm(
+        `¿Desactivar "${tenant.name}"? Sus usuarios no van a poder entrar a su panel y su carta pública deja de verse.`
+      )
+    ) {
+      return;
+    }
+    setTogglingActive(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/blend-admin/tenants/${tenant.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !tenant.active }),
+      });
+      setTenant({ ...tenant, active: !tenant.active });
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setTogglingActive(false);
+    }
+  }
+
+  async function disconnectMp() {
+    if (!tenant) return;
+    if (!confirm(`¿Desconectar la cuenta de Mercado Pago de "${tenant.name}"?`)) return;
+    setMpBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/blend-admin/tenants/${tenant.id}/mercadopago`, { method: "DELETE" });
+      setTenant({
+        ...tenant,
+        settings: tenant.settings ? { ...tenant.settings, mpUserId: null } : null,
+      });
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setMpBusy(false);
+    }
+  }
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -287,7 +356,19 @@ export default function TenantDetailClient({
                   }
                 >
                   {tenant.active ? "Activo" : "Inactivo"}
-                </span>
+                </span>{" "}
+                <button
+                  type="button"
+                  onClick={toggleActive}
+                  disabled={togglingActive}
+                  className="text-xs font-semibold text-navy-700 hover:underline disabled:opacity-50"
+                >
+                  {togglingActive
+                    ? "Guardando..."
+                    : tenant.active
+                      ? "Desactivar local"
+                      : "Activar local"}
+                </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 <a
@@ -310,6 +391,58 @@ export default function TenantDetailClient({
             </div>
 
             <TenantBillingSection tenantId={tenant.id} />
+
+            <div
+              id="mercadopago"
+              className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm"
+            >
+              <h3 className="mb-1 text-lg font-bold text-navy-900">Mercado Pago</h3>
+              <p className="mb-4 text-sm text-neutral-500">
+                Cuenta donde este local cobra los pagos online.
+              </p>
+              {mpMessage && (
+                <div
+                  className={
+                    "mb-4 flex items-center justify-between rounded-xl border p-3 text-sm " +
+                    (mpMessage.ok
+                      ? "border-green-200 bg-green-50 text-green-800"
+                      : "border-red-200 bg-red-50 text-red-700")
+                  }
+                >
+                  <span>{mpMessage.text}</span>
+                  <button onClick={() => setMpMessage(null)} className="font-medium underline">
+                    Cerrar
+                  </button>
+                </div>
+              )}
+              {tenant.settings?.mpUserId ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                    ✓ Conectado
+                  </span>
+                  <button
+                    type="button"
+                    onClick={disconnectMp}
+                    disabled={mpBusy}
+                    className="text-sm font-medium text-neutral-500 hover:underline disabled:opacity-50"
+                  >
+                    {mpBusy ? "Desconectando..." : "Desconectar"}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="rounded-full bg-neutral-200 px-3 py-1 text-xs font-semibold text-neutral-600">
+                    No conectado
+                  </span>
+                  <a
+                    href={`/api/blend-admin/tenants/${tenant.id}/mercadopago/connect`}
+                    className="rounded-lg bg-navy-800 px-4 py-2 text-sm font-semibold text-white transition hover:bg-navy-900"
+                  >
+                    Conectar con Mercado Pago
+                  </a>
+                </div>
+              )}
+            </div>
 
             <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
               <h3 className="mb-4 text-lg font-bold text-navy-900">
