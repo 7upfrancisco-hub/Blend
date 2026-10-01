@@ -142,7 +142,7 @@ export default function CuponesClient() {
             <input
               value={form.code}
               onChange={(e) => set("code", e.target.value.toUpperCase())}
-              placeholder="Ej: ROWLYSXARG"
+              placeholder="Ej: BIENVENIDA10"
               className={inputCls + " font-mono uppercase"}
             />
           </Field>

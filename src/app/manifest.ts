@@ -19,7 +19,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     select: { storeName: true, themeColor: true, iconUrl: true },
   });
 
-  const storeName = settings?.storeName ?? "Rowlys";
+  const storeName = settings?.storeName ?? "Blend";
   const themeColor = settings?.themeColor ?? "#c92a2a";
   // Mientras el local no suba su propio ícono (Settings.iconUrl), se usa el
   // generado automático (ver /api/pwa-icon) — misma URL para 192 y 512

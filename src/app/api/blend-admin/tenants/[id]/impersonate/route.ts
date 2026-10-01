@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // "Entrar a este local" desde /blend-admin: le arma al super-admin una
 // sesión de TENANT válida para soporte, sin necesitar la contraseña de ese
-// local. Es la misma cookie que usa /login (rowlys_session) — createSessionToken
+// local. Es la misma cookie que usa /login (blend_session) — createSessionToken
 // no valida contra la tabla User, solo firma el payload, así que alcanza con
 // conocer el tenantId (y esta ruta ya está protegida por middleware.ts como
 // sesión de super-admin, no cualquiera puede pedirla).

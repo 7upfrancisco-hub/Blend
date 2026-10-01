@@ -27,7 +27,7 @@ export default function ThemeToggle() {
     setTheme(next);
     document.documentElement.dataset.storeTheme = next;
     try {
-      localStorage.setItem("rowlys-theme", next);
+      localStorage.setItem("blend-theme", next);
     } catch {
       /* modo incógnito / storage bloqueado: se pierde la preferencia, no rompe */
     }

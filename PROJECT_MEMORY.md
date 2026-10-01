@@ -1,4 +1,4 @@
-# Rowlys — memoria del proyecto
+# Blend — memoria del proyecto
 
 > Este archivo es la memoria viva del proyecto. Se actualiza a medida que avanza la conversación con Claude: decisiones tomadas, motivos, y estado actual. No es un chat log textual — es un resumen de contexto para que cualquier sesión futura pueda retomar sin perder el hilo.
 
@@ -2913,3 +2913,9 @@ Decisiones del usuario: la portada (`/`) es para **vender Blend + Ingresar**; lo
 - `/login`: sin `?next=` va a **`/inicio`** (nueva, en el matcher de `middleware.ts`), que saluda con `Settings.storeName` y ofrece Comanda / Panel de administración.
 - **Pendiente:** número de WhatsApp comercial en `src/lib/blend-contact.ts` (`BLEND_WHATSAPP`, vacío = no se muestran los botones de WhatsApp; hoy el CTA dice "Ver planes"/"Ingresar").
 - Verificado con capturas de Chrome headless (1366 y 500 px; ojo: headless no baja de ~500 px de ancho, una captura a 390 sale "cortada" por eso, no por el diseño).
+
+## Renombre a Blend (2026-10-01)
+Blend es la plataforma; Rowlys es un local cliente (tenant `rowlys`). El repo de GitHub pasó a `7upfrancisco-hub/Blend` (privado) y el remoto local ya apunta ahí. Se renombró lo que era marca de plataforma: `name` en package.json, claves de localStorage (`blend-cart`, `blend-theme`, `blend-comanda-sound`), cookie de sesión de local (`blend_session`), respaldos "Blend" en manifest/ícono, y el ejemplo de cupón del checkout (`BIENVENIDA10`, antes mostraba un cupón de Rowlys en todos los locales).
+- **Efecto al desplegar:** la cookie nueva cierra la sesión de todos los locales una vez (hay que volver a entrar), y se pierden una vez las preferencias de tema/sonido/carrito guardadas en el navegador. Desplegar en un momento tranquilo.
+- **Se dejó a propósito** (es el cliente, no la marca): redirects de `/menu`, `/checkout`, `/pedido/:id` hacia `/rowlys/...` (QR viejos), respaldo `"rowlys"` para pedidos sin local, y el seed.
+- La carpeta local sigue llamándose `rowlys`; renombrarla cambia la ruta de la memoria de Claude, no hace falta.

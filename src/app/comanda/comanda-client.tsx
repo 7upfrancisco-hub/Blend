@@ -63,7 +63,7 @@ const BOARD_COLUMNS: OrderStatus[] = [
 
 const POLL_MS = 5000;
 // Preferencia del timbre de pedidos nuevos (persiste en el navegador del local).
-const SOUND_KEY = "rowlys-comanda-sound";
+const SOUND_KEY = "blend-comanda-sound";
 // Tras una acción manual, ignoramos el resultado del próximo poll un rato para
 // que no pise el estado optimista con datos viejos.
 const SUPPRESS_POLL_MS = 4000;

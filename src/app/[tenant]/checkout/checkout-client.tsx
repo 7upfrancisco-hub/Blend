@@ -559,7 +559,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                 <input
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                  placeholder="Ej: ROWLYSXARG"
+                  placeholder="Ej: BIENVENIDA10"
                   className={inputClass + " flex-1 font-mono uppercase"}
                 />
                 <button

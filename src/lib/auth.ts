@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 
 // Sesión de un tenant (login de un local, /login -> /admin, /comanda).
-export const SESSION_COOKIE = "rowlys_session";
+export const SESSION_COOKIE = "blend_session";
 
 export interface SessionPayload {
   // Username del User logueado (para mostrar/loguear, no para autorizar).
@@ -90,7 +90,7 @@ export async function verifySuperAdminSessionToken(
 // El claim `typ` es a propósito: sin él, este token es indistinguible de un
 // SessionPayload normal (ambos firmados con el mismo secreto y con un
 // `tenantId` string) — un tenant común podía tomar su propia cookie
-// `rowlys_session`, usarla como `state` en la URL de autorización de MP, y
+// `blend_session`, usarla como `state` en la URL de autorización de MP, y
 // el callback la aceptaba como si fuera un state legítimo, conectando MP a
 // su tenant sin pasar por el gate de super-admin de
 // /api/blend-admin/tenants/[id]/mercadopago/connect. Con `typ` fijo, un

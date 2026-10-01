@@ -22,7 +22,7 @@ export default async function AppleIcon() {
 
   return renderPwaIcon(
     180,
-    settings?.storeName ?? "Rowlys",
+    settings?.storeName ?? "Blend",
     settings?.themeColor ?? "#c92a2a",
     settings?.themeOnAccent ?? "white"
   );

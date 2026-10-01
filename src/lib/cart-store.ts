@@ -64,6 +64,6 @@ export const useCartStore = create<CartState>()(
         set((state) => ({ lines: state.lines.filter((l) => lineKey(l) !== key) })),
       clear: () => set({ lines: [] }),
     }),
-    { name: "rowlys-cart" }
+    { name: "blend-cart" }
   )
 );
