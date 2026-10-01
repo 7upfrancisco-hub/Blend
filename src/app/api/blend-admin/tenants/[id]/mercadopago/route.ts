@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 // Desconecta la cuenta de Mercado Pago de un local: borra nuestra copia de
 // los tokens. Mercado Pago no ofrece una revocación remota simple para este
 // flujo — el local puede revocarla del todo desde "Tus aplicaciones
-// autorizadas" en su propia cuenta. Después de esto, ese local vuelve a
-// cobrar con el MP_ACCESS_TOKEN global (si existe).
+// autorizadas" en su propia cuenta. Después de esto, ese local
+// deja de ofrecer Mercado Pago en el checkout (no hay cuenta de respaldo).
 export async function DELETE(
   request: Request,
   { params }: { params: { id: string } }

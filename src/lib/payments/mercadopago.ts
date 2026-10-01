@@ -17,10 +17,11 @@ import type { PaymentStatus } from "@/types";
 // mock (si no, un cliente podria marcarse el pedido como pagado desde la pagina
 // simuladora). Sin token real, `createPreference` falla con 502 y listo.
 //
-// Cada local puede conectar SU PROPIA cuenta de Mercado Pago (OAuth,
-// "Conectar con Mercado Pago" desde /blend-admin) — ver getOwnAccessToken
-// más abajo. Mientras no la conecte, todo sigue cobrando con el
-// MP_ACCESS_TOKEN global de siempre (respaldo transicional).
+// Cada local cobra en SU PROPIA cuenta de Mercado Pago (OAuth, "Conectar con
+// Mercado Pago" desde la ficha del local en /blend-admin) — ver
+// getOwnAccessToken más abajo. Un local sin cuenta conectada NO ofrece
+// Mercado Pago: no hay token global de respaldo, para que el dinero de un local
+// nunca entre a la cuenta de otro.
 
 const MP_API = "https://api.mercadopago.com";
 
@@ -30,8 +31,8 @@ export function isMpMock(): boolean {
 
 // Si el checkout de ESTE tenant debe ofrecer Mercado Pago: el local no lo
 // apagó a mano (Settings.mpEnabled, togglable desde /admin/configuracion) Y
-// hay mock activo, o el local conectó su propia cuenta, o hay token global
-// de respaldo.
+// hay mock activo o el local conectó su propia cuenta. Sin cuenta propia no se
+// ofrece (no se cobra con ninguna cuenta ajena).
 export async function isMpAvailableForTenant(tenantId: string): Promise<boolean> {
   const settings = await prisma.settings.findUnique({
     where: { tenantId },
@@ -40,8 +41,7 @@ export async function isMpAvailableForTenant(tenantId: string): Promise<boolean>
   if (settings?.mpEnabled === false) return false;
 
   if (isMpMock()) return true;
-  const own = await getOwnAccessToken(tenantId);
-  return !!own || !!process.env.MP_ACCESS_TOKEN;
+  return !!(await getOwnAccessToken(tenantId));
 }
 
 // --- OAuth: "Conectar con Mercado Pago" (Fase MP-marketplace) --------------
@@ -189,8 +189,9 @@ export async function getOwnAccessToken(tenantId: string): Promise<string | null
 }
 
 // Resuelve con qué access token y qué notification_url cobrarle a un
-// pedido de este tenant: el propio si lo conectó, o el global de respaldo.
-// En mock, los valores no se usan de verdad (createPreference corta antes),
+// pedido de este tenant: SOLO el de la cuenta que el propio local conectó (el
+// dinero entra a su cuenta). Sin cuenta conectada devuelve null — nunca cae a
+// una cuenta global. En mock, los valores no se usan de verdad (createPreference corta antes),
 // así que devuelve cualquier cosa no-vacía para no obligar al caller a
 // hacer su propio if de mock.
 export async function resolvePaymentCredentials(
@@ -207,12 +208,6 @@ export async function resolvePaymentCredentials(
       // Con slug adentro: así el webhook sabe con qué token propio pedirle
       // el detalle del pago a Mercado Pago sin tener que adivinarlo antes.
       notificationUrl: `${baseUrl()}/api/webhooks/mercadopago/${tenantSlug}`,
-    };
-  }
-  if (process.env.MP_ACCESS_TOKEN) {
-    return {
-      accessToken: process.env.MP_ACCESS_TOKEN,
-      notificationUrl: `${baseUrl()}/api/webhooks/mercadopago`,
     };
   }
   return null;

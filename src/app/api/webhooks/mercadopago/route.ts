@@ -8,12 +8,10 @@ export const runtime = "nodejs";
 // Publico: lo llama Mercado Pago. No esta en el matcher de middleware.ts, asi
 // que no pasa por auth.
 //
-// Legacy / respaldo transicional: esta es la URL de notificación que se le
-// da a Mercado Pago cuando el pedido es de un tenant que TODAVÍA no conectó
-// su propia cuenta (usa el MP_ACCESS_TOKEN global). Un local con cuenta
-// propia conectada usa en cambio /api/webhooks/mercadopago/<slug>, que
-// resuelve el token de ESE local en vez de este global — ver
-// src/lib/payments/mercadopago.ts (resolvePaymentCredentials).
+// Legacy: ya no se crean preferencias con esta URL (los pagos van siempre a la
+// cuenta del propio local, que notifica a /api/webhooks/mercadopago/<slug>).
+// Se mantiene solo para confirmar pagos viejos que quedaron en vuelo cuando
+// se cobraba con el MP_ACCESS_TOKEN global.
 export async function GET() {
   return NextResponse.json({ ok: true });
 }
