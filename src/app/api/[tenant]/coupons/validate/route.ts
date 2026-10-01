@@ -5,6 +5,7 @@ import { resolveItems, type ItemInput } from "@/lib/orders";
 import { priceCoupon } from "@/lib/coupons";
 import { priceAutomaticDiscounts } from "@/lib/discount-pricing";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
+import { clientIp, rateLimit, rlKey, tooManyRequests } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,13 @@ export async function POST(
   const tenant = await resolveTenantBySlug(params.tenant);
   if (!tenant) {
     return NextResponse.json({ error: "Local no encontrado." }, { status: 404 });
+  }
+
+  // Frena el probar códigos de cupón al azar (por IP, amplio para no molestar
+  // a clientes reales que comparten red).
+  const limited = await rateLimit(rlKey("coupon-ip", tenant.id, clientIp(request)), 30, 60);
+  if (!limited.ok) {
+    return tooManyRequests("Probaste demasiados cupones.", limited.retryAfterSeconds);
   }
 
   const parsed = validateSchema.safeParse(await request.json().catch(() => null));

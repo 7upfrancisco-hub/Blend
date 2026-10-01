@@ -648,3 +648,14 @@ model BillingSettings {
   paymentInfo String?
   updatedAt   DateTime @updatedAt
 }
+
+// Límite de intentos (login, pedidos públicos, cupones): un contador por clave
+// dentro de una ventana de tiempo. La clave es un hash (nunca el usuario, el
+// teléfono ni la IP en claro). Ver src/lib/rate-limit.ts.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}

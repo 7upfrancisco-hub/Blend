@@ -1,6 +1,19 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { createSuperAdminSessionToken, SUPERADMIN_SESSION_COOKIE } from "@/lib/auth";
+import {
+  clearLimit,
+  clientIp,
+  isBlocked,
+  recordFailure,
+  rlKey,
+  tooManyRequests,
+} from "@/lib/rate-limit";
+
+// Intentos fallidos por IP en la ventana (el super-admin es una sola cuenta,
+// así que se cuenta por IP: quien insiste queda frenado sin trabar a nadie más).
+const MAX_FAILS = 5;
+const WINDOW_SECONDS = 15 * 60;
 
 interface LoginBody {
   username?: string;
@@ -25,6 +38,12 @@ export async function POST(request: Request) {
     );
   }
 
+  const failKey = rlKey("sa-login", clientIp(request));
+  const blocked = await isBlocked(failKey, MAX_FAILS);
+  if (!blocked.ok) {
+    return tooManyRequests("Demasiados intentos fallidos.", blocked.retryAfterSeconds);
+  }
+
   // bcrypt.compare SIEMPRE corre, haya acertado el usuario o no — con `||`
   // de corto circuito (como estaba antes), un usuario incorrecto devolvía el
   // 401 sin llamar a bcrypt, mucho más rápido que una contraseña incorrecta
@@ -36,6 +55,7 @@ export async function POST(request: Request) {
   const usernameOk = !!body.username && body.username === expectedUsername;
   const passwordOk = !!body.password && (await bcrypt.compare(body.password, expectedHash));
   if (!usernameOk || !passwordOk) {
+    await recordFailure(failKey, WINDOW_SECONDS);
     return NextResponse.json(
       { error: "Usuario o contraseña incorrectos." },
       { status: 401 }
@@ -45,6 +65,7 @@ export async function POST(request: Request) {
   // `usernameOk` ya garantizó que body.username === expectedUsername; se usa
   // expectedUsername acá porque TS no re-angosta el tipo de body.username a
   // través de ese booleano.
+  await clearLimit(failKey);
   const token = await createSuperAdminSessionToken({ sub: expectedUsername });
   const response = NextResponse.json({ ok: true });
   response.cookies.set(SUPERADMIN_SESSION_COOKIE, token, {

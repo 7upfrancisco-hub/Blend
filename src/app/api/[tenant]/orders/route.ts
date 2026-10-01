@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server";
 import { createOrder, createOrderSchema } from "@/lib/orders";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
+import { normalizeArPhone } from "@/lib/phone";
+import { clientIp, rateLimit, rlKey, tooManyRequests } from "@/lib/rate-limit";
+
+// Límites de la creación pública de pedidos. El fino va por teléfono (un
+// cliente real no hace más de unos pocos pedidos en media hora); el de IP es
+// amplio a propósito, porque muchos celulares comparten una misma IP (redes
+// móviles, el wifi del propio local) y no hay que bloquear a clientes reales.
+const ORDERS_PER_PHONE = 5;
+const PHONE_WINDOW_SECONDS = 30 * 60;
+const ORDERS_PER_IP = 20;
+const IP_WINDOW_SECONDS = 10 * 60;
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +30,19 @@ export async function POST(
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Datos del pedido inválidos." },
       { status: 400 }
+    );
+  }
+
+  const phoneKey =
+    normalizeArPhone(parsed.data.customerPhone) ?? parsed.data.customerPhone.replace(/\D/g, "");
+  const [byPhone, byIp] = await Promise.all([
+    rateLimit(rlKey("order-phone", tenant.id, phoneKey), ORDERS_PER_PHONE, PHONE_WINDOW_SECONDS),
+    rateLimit(rlKey("order-ip", tenant.id, clientIp(request)), ORDERS_PER_IP, IP_WINDOW_SECONDS),
+  ]);
+  if (!byPhone.ok || !byIp.ok) {
+    return tooManyRequests(
+      "Hiciste muchos pedidos seguidos. Si necesitás otro, llamá al local.",
+      Math.max(byPhone.retryAfterSeconds, byIp.retryAfterSeconds)
     );
   }
 

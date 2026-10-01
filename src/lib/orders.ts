@@ -16,11 +16,11 @@ import { paymentAvailability } from "@/lib/payment-availability";
 export const createOrderSchema = z
   .object({
     orderType: z.enum(["PICKUP", "DELIVERY"]),
-    customerFirstName: z.string().trim().min(1),
-    customerLastName: z.string().trim().min(1),
-    customerPhone: z.string().trim().min(1),
-    customerEmail: z.string().trim().email().optional(),
-    deliveryAddress: z.string().trim().min(1).optional(),
+    customerFirstName: z.string().trim().min(1).max(60, "El nombre es demasiado largo."),
+    customerLastName: z.string().trim().min(1).max(60, "El apellido es demasiado largo."),
+    customerPhone: z.string().trim().min(1).max(30, "El teléfono es demasiado largo."),
+    customerEmail: z.string().trim().email().max(120, "El email es demasiado largo.").optional(),
+    deliveryAddress: z.string().trim().min(1).max(200, "La dirección es demasiado larga.").optional(),
     // Coordenadas del punto elegido en el autocompletar de Google del
     // checkout — se usan para ubicar la dirección real dentro de las zonas
     // de envío del local (ver resolveDeliveryZone). Los pedidos cargados a
@@ -30,20 +30,23 @@ export const createOrderSchema = z
     // valida contra ninguna zona con polígono.
     deliveryLat: z.number().optional(),
     deliveryLng: z.number().optional(),
-    notes: z.string().optional(),
+    notes: z.string().max(300, "La aclaración es demasiado larga (máximo 300 caracteres).").optional(),
     paymentMethod: z.enum(["CASH", "MP", "BANK_TRANSFER"]),
-    changeFor: z.number().positive().optional(),
-    couponCode: z.string().trim().optional(),
+    changeFor: z.number().positive().max(10_000_000).optional(),
+    couponCode: z.string().trim().max(40, "El código de cupón es demasiado largo.").optional(),
+    // Topes para que un pedido armado a mano no pueda traer miles de líneas,
+    // cantidades absurdas ni textos enormes (que además rompen el ticket).
     items: z
       .array(
         z.object({
-          productId: z.string(),
-          quantity: z.number().int().positive(),
-          notes: z.string().optional(),
-          optionIds: z.array(z.string()).optional(),
+          productId: z.string().max(60),
+          quantity: z.number().int().positive().max(99, "Máximo 99 unidades por producto."),
+          notes: z.string().max(200, "La nota de un producto es demasiado larga.").optional(),
+          optionIds: z.array(z.string().max(60)).max(40).optional(),
         })
       )
-      .min(1),
+      .min(1)
+      .max(60, "El pedido tiene demasiados productos."),
   })
   .refine((data) => data.orderType !== "DELIVERY" || !!data.deliveryAddress, {
     message: "Falta la dirección de envío.",
