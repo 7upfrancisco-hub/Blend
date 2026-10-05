@@ -84,12 +84,28 @@ model SupportMessage {
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId  String
   fromBlend Boolean
+  // Puede estar vacío si el mensaje es solo un archivo.
   body      String
+  // Archivo adjunto (opcional): los datos viven aparte en SupportFile para no
+  // cargarlos al listar mensajes.
+  fileName  String?
+  fileType  String?
+  fileSize  Int?
+  file      SupportFile?
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
   @@index([tenantId, createdAt])
   @@index([fromBlend, readAt])
+}
+
+// Contenido de un adjunto del chat. Se guarda en la base (no en una URL pública)
+// y se sirve solo por rutas con sesión: una factura no debe quedar abierta a
+// cualquiera que tenga el link.
+model SupportFile {
+  message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId String         @id
+  data      Bytes
 }
 
 // Login de cada local. `username` es único GLOBAL (no por tenant) a propósito

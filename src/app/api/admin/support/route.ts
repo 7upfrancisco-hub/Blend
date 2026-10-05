@@ -1,20 +1,12 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
-import { MESSAGE_MAX_LENGTH } from "@/lib/inbox";
+import { createSupportMessage, messageSelect, parseMessageRequest, toMessageDTO } from "@/lib/inbox";
+import { notifySupportMessage } from "@/lib/notify-email";
 import { rateLimit, rlKey, tooManyRequests } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
-
-function toDTO(m: { id: string; fromBlend: boolean; body: string; createdAt: Date }) {
-  return {
-    id: m.id,
-    fromBlend: m.fromBlend,
-    body: m.body,
-    createdAt: m.createdAt.toISOString(),
-  };
-}
 
 // La conversación de este local con el asistente de Blend (últimos 200).
 export async function GET(request: Request) {
@@ -23,29 +15,15 @@ export async function GET(request: Request) {
     where: { tenantId },
     orderBy: { createdAt: "desc" },
     take: 200,
-    select: { id: true, fromBlend: true, body: true, createdAt: true },
+    select: messageSelect,
   });
-  return NextResponse.json(rows.reverse().map(toDTO));
+  return NextResponse.json(rows.reverse().map(toMessageDTO));
 }
 
-const sendSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, "Escribí un mensaje.")
-    .max(MESSAGE_MAX_LENGTH, `Máximo ${MESSAGE_MAX_LENGTH} caracteres.`),
-});
-
-// El local le escribe al asistente (le llega a Blend en /blend-admin/mensajes).
+// El local le escribe al asistente (le llega a Blend en /blend-admin/mensajes y
+// por mail). Acepta JSON ({ body }) o multipart con un archivo adjunto.
 export async function POST(request: Request) {
   const tenantId = requireTenantId(request);
-  const parsed = sendSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Datos inválidos." },
-      { status: 400 }
-    );
-  }
 
   // Freno al spam: 20 mensajes cada 10 minutos por local.
   const limit = await rateLimit(rlKey("support", tenantId), 20, 600);
@@ -53,9 +31,21 @@ export async function POST(request: Request) {
     return tooManyRequests("Mandaste muchos mensajes seguidos.", limit.retryAfterSeconds);
   }
 
-  const message = await prisma.supportMessage.create({
-    data: { tenantId, fromBlend: false, body: parsed.data.body },
-    select: { id: true, fromBlend: true, body: true, createdAt: true },
-  });
-  return NextResponse.json(toDTO(message), { status: 201 });
+  const parsed = await parseMessageRequest(request);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+  }
+
+  const message = await createSupportMessage(tenantId, false, parsed.message);
+
+  waitUntil(
+    notifySupportMessage({
+      tenantId,
+      messageId: message.id,
+      body: message.body,
+      fileName: message.file?.name ?? null,
+    })
+  );
+
+  return NextResponse.json(message, { status: 201 });
 }

@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import {
+  FILE_ACCEPT,
+  MessageFileView,
+  checkFile,
+  formatSize,
+  messageRequestInit,
+  type MessageFileInfo,
+} from "@/components/MessageFile";
 
 // Dos accesos del header del local (comanda y panel):
 //  - Campanita: avisos que Blend le manda al local (solo lectura).
@@ -25,6 +33,7 @@ interface ChatMessageDTO {
   fromBlend: boolean;
   body: string;
   createdAt: string;
+  file: MessageFileInfo | null;
 }
 
 const SUMMARY_POLL_MS = 20_000;
@@ -307,8 +316,10 @@ function ChatPanel({ onRead }: { onRead: () => void }) {
   const [messages, setMessages] = useState<ChatMessageDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const lastId = useRef<string | null>(null);
 
   useEffect(() => {
@@ -345,19 +356,32 @@ function ChatPanel({ onRead }: { onRead: () => void }) {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages?.length]);
 
+  function pickFile(f: File | undefined) {
+    if (!f) return;
+    const problem = checkFile(f);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setFile(f);
+  }
+
   async function send() {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !file) || sending) return;
     setSending(true);
     setError(null);
     try {
-      const msg = await apiFetch<ChatMessageDTO>("/api/admin/support", {
-        method: "POST",
-        body: JSON.stringify({ body }),
-      });
+      const msg = await apiFetch<ChatMessageDTO>(
+        "/api/admin/support",
+        messageRequestInit(body, file)
+      );
       lastId.current = msg.id;
       setMessages((prev) => [...(prev ?? []), msg]);
       setText("");
+      setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
     } catch (err) {
       setError((err as ApiError).message);
     } finally {
@@ -389,7 +413,15 @@ function ChatPanel({ onRead }: { onRead: () => void }) {
                     : "rounded-br-sm bg-brand-600 text-white")
                 }
               >
-                <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                {m.file && (
+                  <MessageFileView
+                    messageId={m.id}
+                    file={m.file}
+                    filesBase="/api/admin/support/files"
+                    onDark={!m.fromBlend}
+                  />
+                )}
                 <p
                   className={
                     "mt-0.5 text-[10px] " +
@@ -407,7 +439,41 @@ function ChatPanel({ onRead }: { onRead: () => void }) {
       </div>
       <div className="border-t border-neutral-200 px-4 py-3">
         {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
+        {file && (
+          <div className="mb-2 flex items-center gap-2 rounded-lg bg-neutral-100 px-3 py-1.5 text-xs text-neutral-700">
+            <span aria-hidden="true">📎</span>
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+            <span className="shrink-0 text-neutral-400">{formatSize(file.size)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setFile(null);
+                if (fileInput.current) fileInput.current.value = "";
+              }}
+              aria-label="Quitar archivo"
+              className="shrink-0 text-neutral-500 hover:text-neutral-900"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         <div className="flex items-end gap-2">
+          <input
+            ref={fileInput}
+            type="file"
+            accept={FILE_ACCEPT}
+            className="hidden"
+            onChange={(e) => pickFile(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            aria-label="Adjuntar archivo"
+            title="Adjuntar PDF o imagen"
+            className="rounded-lg border border-neutral-300 px-2.5 py-2 text-base leading-none text-neutral-600 hover:bg-neutral-100"
+          >
+            📎
+          </button>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_LENGTH))}
@@ -424,7 +490,7 @@ function ChatPanel({ onRead }: { onRead: () => void }) {
           <button
             type="button"
             onClick={send}
-            disabled={sending || !text.trim()}
+            disabled={sending || (!text.trim() && !file)}
             className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {sending ? "..." : "Enviar"}

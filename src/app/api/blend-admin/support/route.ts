@@ -14,6 +14,7 @@ export async function GET() {
       select: {
         tenantId: true,
         body: true,
+        fileName: true,
         fromBlend: true,
         createdAt: true,
         tenant: { select: { name: true, slug: true } },
@@ -32,7 +33,7 @@ export async function GET() {
       tenantId: m.tenantId,
       tenantName: m.tenant.name,
       tenantSlug: m.tenant.slug,
-      lastBody: m.body,
+      lastBody: m.body || (m.fileName ? `📎 ${m.fileName}` : ""),
       lastFromBlend: m.fromBlend,
       lastAt: m.createdAt.toISOString(),
       unread: unreadByTenant.get(m.tenantId) ?? 0,

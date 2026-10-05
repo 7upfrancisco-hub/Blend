@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import BlendAdminHeader from "@/components/BlendAdminHeader";
+import {
+  FILE_ACCEPT,
+  MessageFileView,
+  checkFile,
+  formatSize,
+  messageRequestInit,
+  type MessageFileInfo,
+} from "@/components/MessageFile";
 
 interface ThreadRow {
   tenantId: string;
@@ -19,6 +27,7 @@ interface ChatMessageDTO {
   fromBlend: boolean;
   body: string;
   createdAt: string;
+  file: MessageFileInfo | null;
 }
 
 interface AnnouncementRow {
@@ -240,8 +249,10 @@ function Conversation({
   const [messages, setMessages] = useState<ChatMessageDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const lastId = useRef<string | null>(null);
   const { tenantId } = thread;
 
@@ -281,19 +292,32 @@ function Conversation({
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages?.length]);
 
+  function pickFile(f: File | undefined) {
+    if (!f) return;
+    const problem = checkFile(f);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setFile(f);
+  }
+
   async function send() {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !file) || sending) return;
     setSending(true);
     setError(null);
     try {
-      const msg = await apiFetch<ChatMessageDTO>(`/api/blend-admin/support/${tenantId}`, {
-        method: "POST",
-        body: JSON.stringify({ body }),
-      });
+      const msg = await apiFetch<ChatMessageDTO>(
+        `/api/blend-admin/support/${tenantId}`,
+        messageRequestInit(body, file)
+      );
       lastId.current = msg.id;
       setMessages((prev) => [...(prev ?? []), msg]);
       setText("");
+      setFile(null);
+      if (fileInput.current) fileInput.current.value = "";
       onChanged();
     } catch (err) {
       setError((err as ApiError).message);
@@ -338,7 +362,15 @@ function Conversation({
                     : "rounded-bl-sm bg-neutral-100 text-neutral-800")
                 }
               >
-                <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                {m.file && (
+                  <MessageFileView
+                    messageId={m.id}
+                    file={m.file}
+                    filesBase="/api/blend-admin/support/files"
+                    onDark={m.fromBlend}
+                  />
+                )}
                 <p
                   className={
                     "mt-0.5 text-[10px] " +
@@ -356,7 +388,41 @@ function Conversation({
 
       <div className="border-t border-neutral-200 px-4 py-3">
         {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
+        {file && (
+          <div className="mb-2 flex items-center gap-2 rounded-lg bg-neutral-100 px-3 py-1.5 text-xs text-neutral-700">
+            <span aria-hidden="true">📎</span>
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+            <span className="shrink-0 text-neutral-400">{formatSize(file.size)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setFile(null);
+                if (fileInput.current) fileInput.current.value = "";
+              }}
+              aria-label="Quitar archivo"
+              className="shrink-0 text-neutral-500 hover:text-neutral-900"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         <div className="flex items-end gap-2">
+          <input
+            ref={fileInput}
+            type="file"
+            accept={FILE_ACCEPT}
+            className="hidden"
+            onChange={(e) => pickFile(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            aria-label="Adjuntar archivo"
+            title="Adjuntar PDF o imagen"
+            className="rounded-lg border border-neutral-300 px-2.5 py-2 text-base leading-none text-neutral-600 hover:bg-neutral-100"
+          >
+            📎
+          </button>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_LENGTH))}
@@ -373,7 +439,7 @@ function Conversation({
           <button
             type="button"
             onClick={send}
-            disabled={sending || !text.trim()}
+            disabled={sending || (!text.trim() && !file)}
             className="rounded-lg bg-navy-900 px-4 py-2 text-sm font-medium text-white hover:bg-navy-800 disabled:opacity-50"
           >
             {sending ? "..." : "Enviar"}
