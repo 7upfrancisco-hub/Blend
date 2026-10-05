@@ -34,6 +34,7 @@ interface AnnouncementRow {
 interface TenantOption {
   id: string;
   name: string;
+  slug?: string;
 }
 
 const AR_TZ = "America/Argentina/Buenos_Aires";
@@ -60,8 +61,8 @@ export default function MensajesClient() {
       <main className="mx-auto max-w-5xl px-6 py-10">
         <h2 className="mb-1 text-2xl font-bold text-navy-900">Mensajes</h2>
         <p className="mb-6 text-sm text-neutral-500">
-          El chat con los locales (lo que te escriben desde el asistente) y los avisos
-          que les mandás a la campanita de la comanda y del panel.
+          El chat con los locales (les escribís vos o te escriben desde el asistente) y
+          los avisos que les mandás a la campanita de la comanda y del panel.
         </p>
 
         <div className="mb-6 flex gap-1 border-b border-neutral-200">
@@ -97,6 +98,7 @@ export default function MensajesClient() {
 
 function ChatTab() {
   const [threads, setThreads] = useState<ThreadRow[] | null>(null);
+  const [tenants, setTenants] = useState<TenantOption[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,63 +113,100 @@ function ChatTab() {
 
   useEffect(() => {
     loadThreads();
+    apiFetch<(TenantOption & { slug: string })[]>("/api/blend-admin/tenants")
+      .then((all) => setTenants(all.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))))
+      .catch(() => {});
     const id = setInterval(() => {
       if (document.visibilityState === "visible") loadThreads();
     }, POLL_MS * 2);
     return () => clearInterval(id);
   }, [loadThreads]);
 
-  const current = threads?.find((t) => t.tenantId === selected) ?? null;
+  // La conversación abierta: una que ya existe, o una nueva con un local que
+  // todavía no tiene mensajes (queda en la lista cuando se manda el primero).
+  const existing = threads?.find((t) => t.tenantId === selected) ?? null;
+  const fresh = !existing ? tenants.find((t) => t.id === selected) : undefined;
+  const current: ThreadRow | null =
+    existing ??
+    (fresh
+      ? {
+          tenantId: fresh.id,
+          tenantName: fresh.name,
+          tenantSlug: fresh.slug ?? "",
+          lastBody: "",
+          lastFromBlend: true,
+          lastAt: new Date().toISOString(),
+          unread: 0,
+        }
+      : null);
 
   return (
     <div>
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+
+      <div className={"mb-4 " + (selected ? "hidden md:block" : "")}>
+        <label className="mb-1 block text-xs font-medium text-neutral-600">
+          Escribirle a un local
+        </label>
+        <select
+          value=""
+          onChange={(e) => e.target.value && setSelected(e.target.value)}
+          className="w-full max-w-xs rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+        >
+          <option value="">Elegir un local...</option>
+          {tenants.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {threads === null ? (
         <p className="text-neutral-500">Cargando...</p>
-      ) : threads.length === 0 ? (
-        <p className="rounded-2xl border border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Todavía ningún local te escribió. Cuando lo hagan, la conversación aparece acá
-          y el número rojo del menú te avisa.
-        </p>
       ) : (
         <div className="grid gap-4 md:grid-cols-[280px_1fr]">
-          <ul
-            className={
-              "divide-y divide-neutral-100 overflow-hidden rounded-2xl border border-neutral-200 " +
-              (selected ? "hidden md:block" : "")
-            }
-          >
-            {threads.map((t) => (
-              <li key={t.tenantId}>
-                <button
-                  type="button"
-                  onClick={() => setSelected(t.tenantId)}
-                  className={
-                    "block w-full px-4 py-3 text-left hover:bg-neutral-50 " +
-                    (selected === t.tenantId ? "bg-neutral-50" : "")
-                  }
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium text-neutral-900">
-                      {t.tenantName}
-                    </span>
-                    {t.unread > 0 && (
-                      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">
-                        {t.unread}
+          <div className={selected ? "hidden md:block" : ""}>
+            {threads.length === 0 ? (
+              <p className="rounded-2xl border border-neutral-200 px-4 py-6 text-center text-sm text-neutral-500">
+                Todavía no hay conversaciones. Elegí un local arriba para escribirle, o
+                esperá a que alguno te escriba desde el asistente.
+              </p>
+            ) : (
+              <ul className="divide-y divide-neutral-100 overflow-hidden rounded-2xl border border-neutral-200">
+                {threads.map((t) => (
+                  <li key={t.tenantId}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(t.tenantId)}
+                      className={
+                        "block w-full px-4 py-3 text-left hover:bg-neutral-50 " +
+                        (selected === t.tenantId ? "bg-neutral-50" : "")
+                      }
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-neutral-900">
+                          {t.tenantName}
+                        </span>
+                        {t.unread > 0 && (
+                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">
+                            {t.unread}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                  <span className="mt-0.5 block truncate text-xs text-neutral-500">
-                    {t.lastFromBlend ? "Vos: " : ""}
-                    {t.lastBody}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-neutral-400">
-                    {fmtWhen(t.lastAt)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                      <span className="mt-0.5 block truncate text-xs text-neutral-500">
+                        {t.lastFromBlend ? "Vos: " : ""}
+                        {t.lastBody}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-neutral-400">
+                        {fmtWhen(t.lastAt)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           <div className={selected ? "" : "hidden md:block"}>
             {current ? (
@@ -280,6 +319,11 @@ function Conversation({
       <div className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
         {messages === null ? (
           <p className="py-6 text-center text-sm text-neutral-500">Cargando...</p>
+        ) : messages.length === 0 ? (
+          <p className="py-6 text-center text-sm text-neutral-500">
+            Todavía no hay mensajes con {thread.tenantName}. Escribí el primero: le
+            aparece en el ícono del asistente de su comanda y su panel.
+          </p>
         ) : (
           messages.map((m) => (
             <div
@@ -323,7 +367,7 @@ function Conversation({
               }
             }}
             rows={2}
-            placeholder={`Responder a ${thread.tenantName}...`}
+            placeholder={`Escribirle a ${thread.tenantName}...`}
             className="flex-1 resize-none rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-navy-500 focus:outline-none"
           />
           <button
