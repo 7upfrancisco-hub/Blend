@@ -63,12 +63,11 @@ function beep(c: AudioContext, at: number, freq: number) {
   osc.stop(at + 0.25);
 }
 
+// Un solo aviso, sin repetirse: la franja de "sin conexión" queda a la vista y
+// no hace falta insistir (antes sonaba cada 6 s y molestaba al usar WhatsApp).
 export function playAlarm() {
   const c = getCtx();
   if (!c) return;
   if (c.state === "suspended") void c.resume();
-  const t = c.currentTime;
-  beep(c, t, 880);
-  beep(c, t + 0.3, 880);
-  beep(c, t + 0.6, 880);
+  beep(c, c.currentTime, 880);
 }

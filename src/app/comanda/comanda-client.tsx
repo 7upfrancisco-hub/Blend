@@ -63,14 +63,13 @@ const BOARD_COLUMNS: OrderStatus[] = [
 
 const POLL_MS = 5000;
 // Sin conexión: tras 3 consultas seguidas fallidas, o si pasan más de 20 s sin
-// una respuesta buena (internet caído, servidor con error, pestaña frenada), la
-// comanda lo avisa con un cartel grande y una alarma — antes solo aparecía un
-// renglón chico de error que nadie veía.
+// una respuesta buena (internet caído, servidor con error), la comanda lo avisa
+// con una franja roja arriba y un pitido. Solo cuenta con la pestaña a la vista:
+// en segundo plano (p. ej. usando WhatsApp) el navegador frena las consultas y
+// eso no es una caída.
 const OFFLINE_AFTER_FAILURES = 3;
 const OFFLINE_AFTER_MS = 20_000;
 const FETCH_TIMEOUT_MS = 10_000;
-const ALARM_EVERY_MS = 6000;
-const OFFLINE_DISMISS_MS = 60_000;
 // Preferencia del timbre de pedidos nuevos (persiste en el navegador del local).
 const SOUND_KEY = "blend-comanda-sound";
 // Tras una acción manual, ignoramos el resultado del próximo poll un rato para
@@ -246,9 +245,6 @@ export default function ComandaClient() {
   const lastOkAt = useRef(Date.now());
   const failures = useRef(0);
   const [offline, setOffline] = useState(false);
-  // El cartel se puede ocultar un minuto para ver/usar los pedidos que ya están
-  // en pantalla; vuelve solo si sigue sin conexión.
-  const [offlineHidden, setOfflineHidden] = useState(false);
   // Ids de pedidos ya vistos; null hasta la primera carga (que no hace sonar nada).
   const seenOrderIds = useRef<Set<string> | null>(null);
   // Espejo de `soundOn` para leerlo dentro de `load` sin recrear el callback.
@@ -292,8 +288,10 @@ export default function ComandaClient() {
       setLastSync(Date.now());
     } catch (err) {
       setError((err as ApiError).message);
-      failures.current += 1;
-      if (failures.current >= OFFLINE_AFTER_FAILURES) setOffline(true);
+      if (document.visibilityState === "visible") {
+        failures.current += 1;
+        if (failures.current >= OFFLINE_AFTER_FAILURES) setOffline(true);
+      }
     } finally {
       clearTimeout(timeout);
     }
@@ -306,28 +304,39 @@ export default function ComandaClient() {
   }, [load]);
 
   // Vigilante: si pasan más de 20 s sin una respuesta buena (aunque no haya
-  // llegado a fallar nada, por ejemplo con la pestaña frenada), se da la alarma.
+  // llegado a fallar nada, por ejemplo una consulta colgada), se avisa. Solo con
+  // la pestaña a la vista.
   useEffect(() => {
     const id = setInterval(() => {
-      if (Date.now() - lastOkAt.current > OFFLINE_AFTER_MS) setOffline(true);
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastOkAt.current > OFFLINE_AFTER_MS
+      ) {
+        setOffline(true);
+      }
     }, POLL_MS);
     return () => clearInterval(id);
   }, []);
 
-  // Alarma repetida mientras no haya conexión (respeta el botón de silenciar).
+  // Al volver a la pestaña (p. ej. desde WhatsApp) se reinicia la cuenta y se
+  // consulta enseguida, para no dar un aviso falso por el tiempo que estuvo frenada.
   useEffect(() => {
-    if (!offline || offlineHidden) return;
-    if (soundOnRef.current) playAlarm();
-    const id = setInterval(() => {
-      if (soundOnRef.current) playAlarm();
-    }, ALARM_EVERY_MS);
-    return () => clearInterval(id);
-  }, [offline, offlineHidden]);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      lastOkAt.current = Date.now();
+      failures.current = 0;
+      load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
 
-  function hideOfflineBanner() {
-    setOfflineHidden(true);
-    setTimeout(() => setOfflineHidden(false), OFFLINE_DISMISS_MS);
-  }
+  // Un solo pitido al pasar a "sin conexión" (respeta el botón de silenciar).
+  useEffect(() => {
+    if (offline && soundOnRef.current && document.visibilityState === "visible") {
+      playAlarm();
+    }
+  }, [offline]);
 
   // Pantalla siempre encendida mientras la comanda está abierta: una tablet que
   // se duerme frena las consultas y el sonido, y los pedidos pasan sin verse.
@@ -663,18 +672,31 @@ export default function ComandaClient() {
       loadMetrics();
 
       // Impresión automática: solo en la transición a Confirmado (aceptar).
-      if (
-        autoPrint &&
-        printer &&
-        body.status === "CONFIRMED" &&
-        prevStatus !== "CONFIRMED"
-      ) {
-        printTickets(updated).catch((e) =>
+      // Siempre avisa qué pasó, para que no quede en silencio si no imprime.
+      if (body.status === "CONFIRMED" && prevStatus !== "CONFIRMED") {
+        if (autoPrint && printer) {
+          printTickets(updated)
+            .then(() =>
+              showNotice({
+                kind: "ok",
+                text: `Tickets del pedido #${updated.number} enviados a la impresora.`,
+              })
+            )
+            .catch((e) => {
+              console.error("Impresión automática falló:", e);
+              showNotice({
+                kind: "warn",
+                text: `No se pudo imprimir el pedido #${updated.number}: ${
+                  (e as Error)?.message ?? e
+                }`,
+              });
+            });
+        } else if (printer) {
           showNotice({
             kind: "warn",
-            text: `No se pudo imprimir: ${(e as Error)?.message ?? e}`,
-          })
-        );
+            text: `El pedido #${updated.number} no se imprimió solo: la impresión automática está apagada en esta PC (🖨️ → "Imprimir automáticamente").`,
+          });
+        }
       }
     } catch (err) {
       setError((err as ApiError).message);
@@ -735,43 +757,26 @@ export default function ComandaClient() {
 
   return (
     <div className="min-h-screen bg-white">
-      {offline && !offlineHidden && (
+      {offline && (
         <div
           role="alert"
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-red-600 px-6 text-center text-white"
+          className="sticky top-0 z-[100] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-red-600 px-4 py-2 text-center text-sm font-semibold text-white"
         >
-          <p className="text-6xl" aria-hidden="true">
-            ⚠️
-          </p>
-          <p className="text-4xl font-extrabold">SIN CONEXIÓN</p>
-          <p className="max-w-md text-lg">
-            No estás recibiendo pedidos nuevos. Revisá el internet de este
-            equipo. Seguimos reintentando solos y esto desaparece apenas vuelva.
-          </p>
-          {lastSync && (
-            <p className="text-sm opacity-90">
-              Último dato recibido a las{" "}
-              {new Date(lastSync).toLocaleTimeString("es-AR", {
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-              })}
-            </p>
-          )}
-          <div className="mt-2 flex flex-wrap justify-center gap-3">
-            <button
-              onClick={load}
-              className="rounded-lg bg-white px-5 py-3 font-semibold text-red-700 hover:bg-red-50"
-            >
-              Reintentar ahora
-            </button>
-            <button
-              onClick={hideOfflineBanner}
-              className="rounded-lg border border-white/70 px-5 py-3 font-semibold text-white hover:bg-red-700"
-            >
-              Ver pedidos en pantalla (1 min)
-            </button>
-          </div>
+          <span>
+            ⚠️ Sin conexión: no estás recibiendo pedidos nuevos
+            {lastSync &&
+              ` (último dato a las ${new Date(lastSync).toLocaleTimeString(
+                "es-AR",
+                { hour: "2-digit", minute: "2-digit" }
+              )})`}
+            . Reintentamos solos.
+          </span>
+          <button
+            onClick={load}
+            className="rounded-md bg-white px-3 py-1 text-red-700 hover:bg-red-50"
+          >
+            Reintentar ahora
+          </button>
         </div>
       )}
       <AdminHeader
