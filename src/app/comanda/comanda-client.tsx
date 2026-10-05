@@ -834,7 +834,7 @@ export default function ComandaClient() {
                   : "border-neutral-300 hover:bg-neutral-100")
               }
             >
-              <span aria-hidden="true">{soundOn ? "🔔" : "🔕"}</span>
+              <span aria-hidden="true">{soundOn ? "🔊" : "🔇"}</span>
             </button>
             <button
               onClick={() => {

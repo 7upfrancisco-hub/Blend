@@ -2,6 +2,7 @@ import Link from "next/link";
 import AdminNav from "@/components/AdminNav";
 import LogoutButton from "@/components/LogoutButton";
 import BlendLogo from "@/components/BlendLogo";
+import HeaderInbox from "@/components/HeaderInbox";
 
 // Header compartido por el panel (/admin/*) y la comanda. La marca "Blend" y
 // los accesos Dashboard / Configuración / Cerrar sesión se ven IGUAL en las dos
@@ -32,6 +33,7 @@ export default function AdminHeader({
         </div>
         <div className="flex flex-wrap items-center justify-end gap-4 text-sm">
           {extras}
+          <HeaderInbox />
           <div className="flex items-center gap-1">
             <AdminNav />
             <LogoutButton />

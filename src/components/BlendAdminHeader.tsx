@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { apiFetch } from "@/lib/api-client";
 import LogoutButton from "@/components/LogoutButton";
 import BlendLogo from "@/components/BlendLogo";
 
@@ -9,6 +11,7 @@ const LINKS = [
   { href: "/blend-admin", label: "Dashboard" },
   { href: "/blend-admin/clientes", label: "Clientes" },
   { href: "/blend-admin/facturacion", label: "Facturación" },
+  { href: "/blend-admin/mensajes", label: "Mensajes" },
 ];
 
 // Header del panel de super-admin (Fase 26c/27) — deliberadamente distinto
@@ -16,6 +19,24 @@ const LINKS = [
 // note a simple vista que estás en "modo Blend", no en el panel de un local.
 export default function BlendAdminHeader() {
   const pathname = usePathname();
+  // Mensajes de locales sin leer (badge en "Mensajes").
+  const [unreadChat, setUnreadChat] = useState(0);
+
+  useEffect(() => {
+    function refresh() {
+      if (document.visibilityState !== "visible") return;
+      apiFetch<{ chat: number }>("/api/blend-admin/inbox")
+        .then((r) => setUnreadChat(r.chat))
+        .catch(() => {});
+    }
+    refresh();
+    const id = setInterval(refresh, 20_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [pathname]);
 
   return (
     <header className="border-b border-navy-800 bg-navy-900">
@@ -47,6 +68,11 @@ export default function BlendAdminHeader() {
                 }
               >
                 {link.label}
+                {link.href === "/blend-admin/mensajes" && unreadChat > 0 && (
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">
+                    {unreadChat > 9 ? "9+" : unreadChat}
+                  </span>
+                )}
               </Link>
             );
           })}

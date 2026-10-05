@@ -44,8 +44,52 @@ model Tenant {
   // Escala propia del local; si no tiene ninguna fila, usa la general.
   billingTiers   BillingTier[]
   invoices       Invoice[]
+  // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
+  announcements   Announcement[]
+  supportMessages SupportMessage[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+}
+
+// Aviso de Blend para los locales (la campanita del header de la comanda y del
+// panel). `tenantId` null = para todos los locales; con valor = solo para ese.
+// Lo escribe el super-admin; el local solo lee. El "leído" es por local (no por
+// dispositivo) y vive en AnnouncementRead.
+model Announcement {
+  id        String             @id @default(cuid())
+  tenant    Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String?
+  body      String
+  createdAt DateTime           @default(now())
+  reads     AnnouncementRead[]
+
+  @@index([tenantId, createdAt])
+}
+
+model AnnouncementRead {
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  announcementId String
+  tenantId       String
+  readAt         DateTime     @default(now())
+
+  @@id([announcementId, tenantId])
+  @@index([tenantId])
+}
+
+// Chat de soporte entre un local y Blend (el "asistente"): una sola
+// conversación por local. `fromBlend` = quién escribió. `readAt` = cuándo lo
+// leyó el que lo recibe (Blend lee los del local; el local lee los de Blend).
+model SupportMessage {
+  id        String    @id @default(cuid())
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String
+  fromBlend Boolean
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([fromBlend, readAt])
 }
 
 // Login de cada local. `username` es único GLOBAL (no por tenant) a propósito
