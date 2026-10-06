@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isReservedSlug, RESERVED_SLUG_MESSAGE } from "@/lib/reserved-slugs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 
@@ -66,6 +67,7 @@ const patchSchema = z.object({
       /^[a-z0-9]+(-[a-z0-9]+)*$/,
       "El slug solo puede tener minúsculas, números y guiones (ej. \"mi-local\")."
     )
+    .refine((s) => !isReservedSlug(s), RESERVED_SLUG_MESSAGE)
     .optional(),
 });
 

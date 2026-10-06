@@ -22,6 +22,11 @@ export function cartSubtotal(lines: CartLine[]): number {
 interface CartState {
   orderType: OrderType;
   lines: CartLine[];
+  // Local al que pertenece el carrito. El navegador guarda un solo carrito para
+  // todos los locales de Blend; sin esto, los productos de uno aparecían (y se
+  // rechazaban al pedir) en el menú de otro.
+  tenantSlug: string | null;
+  claimTenant: (slug: string) => void;
   setOrderType: (orderType: OrderType) => void;
   addLine: (line: Omit<CartLine, "quantity"> & { quantity?: number }) => void;
   updateQuantity: (key: string, quantity: number) => void;
@@ -34,6 +39,13 @@ export const useCartStore = create<CartState>()(
     (set) => ({
       orderType: "PICKUP",
       lines: [],
+      tenantSlug: null,
+      // Al entrar al menú o al checkout de un local: si el carrito era de otro
+      // local (o de antes de que se guardara el dueño), se vacía.
+      claimTenant: (slug) =>
+        set((state) =>
+          state.tenantSlug === slug ? state : { tenantSlug: slug, lines: [] }
+        ),
       setOrderType: (orderType) => set({ orderType }),
       addLine: (line) =>
         set((state) => {

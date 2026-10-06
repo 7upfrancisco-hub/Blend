@@ -9,7 +9,7 @@ import AddressAutocomplete, {
   type AddressSelection,
 } from "@/components/AddressAutocomplete";
 import { useCartStore, cartSubtotal } from "@/lib/cart-store";
-import { formatCurrency, ORDER_TYPE_LABELS, type OrderDTO } from "@/types";
+import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
 import {
   priceAutomaticDiscounts,
   type DiscountRule,
@@ -71,6 +71,11 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
   const orderType = useCartStore((s) => s.orderType);
   const lines = useCartStore((s) => s.lines);
   const clear = useCartStore((s) => s.clear);
+
+  // El carrito es de un solo local: al entrar a otro, se vacía.
+  useEffect(() => {
+    useCartStore.getState().claimTenant(tenantSlug);
+  }, [tenantSlug]);
 
   const [settings, setSettings] = useState<PublicSettings | null>(null);
   const [firstName, setFirstName] = useState("");
@@ -303,7 +308,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
 
     setSubmitting(true);
     try {
-      const order = await apiFetch<OrderDTO>(`/api/${tenantSlug}/orders`, {
+      const order = await apiFetch<PublicOrderDTO>(`/api/${tenantSlug}/orders`, {
         method: "POST",
         body: JSON.stringify({
           orderType,

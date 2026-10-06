@@ -71,6 +71,11 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
   const setOrderType = useCartStore((s) => s.setOrderType);
   const lines = useCartStore((s) => s.lines);
 
+  // El carrito es de un solo local: al entrar a otro, se vacía.
+  useEffect(() => {
+    useCartStore.getState().claimTenant(tenantSlug);
+  }, [tenantSlug]);
+
   // Por tenant: dos locales vistos en el mismo navegador no comparten el
   // "ya vi que está cerrado, dejame ver igual" del uno con el del otro.
   const bypassKey = `blend-store-bypass-${tenantSlug}`;

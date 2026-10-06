@@ -240,6 +240,39 @@ export interface OrderDTO {
   updatedAt: string;
 }
 
+// Lo que ve el cliente final en el seguimiento de su pedido (/api/orders/[id] y
+// la respuesta de crear un pedido). Lista explícita de campos: nada del cliente
+// (teléfono, mail, nombre), del repartidor, de la pasarela de pago (providerRef,
+// rawPayload) ni ids internos (local, cliente) sale por un endpoint público.
+export interface PublicOrderDTO {
+  id: string;
+  number: number;
+  orderType: OrderType;
+  deliveryAddress: string | null;
+  deliveryFee: number;
+  total: number;
+  status: OrderStatus;
+  extraDelayMinutes: number;
+  items: {
+    id: string;
+    productName: string;
+    price: number;
+    quantity: number;
+    notes: string | null;
+    options: OrderItemOptionDTO[];
+  }[];
+  payment: {
+    provider: PaymentProvider;
+    status: PaymentStatus;
+    amount: number;
+    changeFor: number | null;
+  } | null;
+  couponRedemption: { discountAmount: number; coupon: { code: string } } | null;
+  discountApplications: { title: string; amount: number }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 // Cliente de la base (deduplicado por teléfono). Las métricas (ordersCount /
 // totalSpent) cuentan solo pedidos facturables: CONFIRMED/IN_PROGRESS/READY/
 // DELIVERED — sin pendientes de aceptar ni cancelados.

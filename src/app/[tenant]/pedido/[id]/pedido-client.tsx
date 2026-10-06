@@ -11,7 +11,7 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_TYPE_LABELS,
   PAYMENT_PROVIDER_LABELS,
-  type OrderDTO,
+  type PublicOrderDTO,
 } from "@/types";
 
 // Mercado Pago: se intenta abrir la APP del cliente (no el navegador).
@@ -59,7 +59,7 @@ export default function PedidoClient({
   id: string;
   tenantSlug: string;
 }) {
-  const [order, setOrder] = useState<OrderDTO | null>(null);
+  const [order, setOrder] = useState<PublicOrderDTO | null>(null);
   const [prepTimes, setPrepTimes] = useState({ delivery: 10, pickup: 10 });
   const [bankAlias, setBankAlias] = useState<string | null>(null);
   const [storePhone, setStorePhone] = useState<string | null>(null);
@@ -112,7 +112,7 @@ export default function PedidoClient({
     let cancelled = false;
 
     function load() {
-      apiFetch<OrderDTO>(`/api/orders/${id}`)
+      apiFetch<PublicOrderDTO>(`/api/orders/${id}`)
         .then((data) => {
           if (!cancelled) setOrder(data);
         })
@@ -282,10 +282,10 @@ export default function PedidoClient({
           {order.discountApplications.map((app, i) => (
             <div
               // Una regla DIRECT por categoría puede generar dos
-              // aplicaciones con el mismo discountId (una por línea del
+              // aplicaciones con el mismo título (una por línea del
               // carrito en esa categoría) — el índice garantiza una key
               // única aunque eso pase.
-              key={`${app.discountId ?? "auto"}-${i}`}
+              key={`${app.title}-${i}`}
               className={
                 "flex justify-between text-sm text-accent " +
                 (i === 0 ? "mt-3 border-t border-line pt-3" : "mt-1")

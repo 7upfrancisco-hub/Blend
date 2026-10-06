@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { toPublicOrder } from "@/lib/public-order";
 import { createOrder, createOrderSchema } from "@/lib/orders";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
 import { normalizeArPhone } from "@/lib/phone";
@@ -54,5 +55,5 @@ export async function POST(
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
-  return NextResponse.json(result.order, { status: 201 });
+  return NextResponse.json(toPublicOrder(result.order), { status: 201 });
 }

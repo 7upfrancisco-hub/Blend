@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isReservedSlug, RESERVED_SLUG_MESSAGE } from "@/lib/reserved-slugs";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
@@ -74,7 +75,8 @@ const createTenantSchema = z.object({
     .regex(
       /^[a-z0-9]+(-[a-z0-9]+)*$/,
       "El slug solo puede tener minúsculas, números y guiones (ej. \"mi-local\")."
-    ),
+    )
+    .refine((s) => !isReservedSlug(s), RESERVED_SLUG_MESSAGE),
   username: z.string().trim().min(3, "El usuario debe tener al menos 3 caracteres."),
   password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres."),
 });

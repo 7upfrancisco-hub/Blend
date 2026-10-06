@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { orderInclude } from "@/lib/orders";
+import { toPublicOrder } from "@/lib/public-order";
 
 export const dynamic = "force-dynamic";
 
@@ -12,17 +14,7 @@ export async function GET(
 ) {
   const order = await prisma.order.findUnique({
     where: { id: params.id },
-    include: {
-      items: { include: { options: true } },
-      payment: true,
-      driver: { select: { id: true, name: true, phone: true } },
-      couponRedemption: {
-        select: { discountAmount: true, coupon: { select: { code: true } } },
-      },
-      discountApplications: {
-        select: { discountId: true, title: true, amount: true },
-      },
-    },
+    include: orderInclude,
   });
 
   if (!order) {
@@ -32,7 +24,7 @@ export async function GET(
     );
   }
 
-  // El motivo de cancelación es interno: no se expone en el seguimiento público.
-  const { cancelReason: _cancelReason, ...publicOrder } = order;
-  return NextResponse.json(publicOrder);
+  // Solo los campos que necesita el seguimiento (ver toPublicOrder): sin datos
+  // del cliente, del repartidor ni de la pasarela de pago.
+  return NextResponse.json(toPublicOrder(order));
 }
