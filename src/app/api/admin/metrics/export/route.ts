@@ -93,7 +93,7 @@ export async function GET(request: NextRequest) {
 
   const orders = await prisma.order.findMany({
     where: { tenantId, createdAt: { gte: start, lt: end } },
-    orderBy: { number: "asc" },
+    orderBy: { createdAt: "asc" },
     select: {
       number: true,
       createdAt: true,

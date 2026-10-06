@@ -47,6 +47,10 @@ model Tenant {
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
   announcements   Announcement[]
   supportMessages SupportMessage[]
+  // Último número de pedido asignado a este local y el mes al que corresponde
+  // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
+  lastOrderNumber Int             @default(0)
+  lastOrderPeriod String          @default("")
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -277,9 +281,16 @@ model Customer {
 
 model Order {
   id                String      @id @default(cuid())
-  // Número secuencial legible para nombrar el pedido (comanda, seguimiento,
-  // mensaje al repartidor). El id sigue siendo el cuid para los links.
-  number            Int         @unique @default(autoincrement())
+  // Número legible para nombrar el pedido (comanda, seguimiento, mensaje al
+  // repartidor). Es POR LOCAL y se REINICIA cada mes (día 1, hora de Argentina):
+  // lo asigna createOrder y es único junto con tenantId + numberPeriod. Por eso
+  // el número NO identifica un pedido por sí solo: el identificador único es el
+  // id (cuid), que también es el de los links.
+  // El default de la base (secuencia global) queda solo como respaldo mientras
+  // convive código viejo; createOrder siempre manda el número explícito.
+  number            Int         @default(autoincrement())
+  // Mes al que pertenece el número ("YYYY-MM", mismo corte que la facturación).
+  numberPeriod      String      @default("")
   orderType         OrderType
   // Cliente asociado. Se resuelve por teléfono al crear el pedido; null si el
   // pedido no trae un teléfono normalizable (algunas cargas manuales).
@@ -326,6 +337,7 @@ model Order {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
+  @@unique([tenantId, numberPeriod, number])
   @@index([status])
   @@index([customerId])
   @@index([tenantId])

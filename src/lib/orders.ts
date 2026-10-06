@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { nextOrderNumber } from "@/lib/order-number";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { normalizeArPhone } from "@/lib/phone";
@@ -557,8 +558,12 @@ export async function createOrder(
   }
 
   const order = await prisma.$transaction(async (tx) => {
+    // Número propio de este local, que arranca en 1 cada mes.
+    const { number, period } = await nextOrderNumber(tx, tenantId);
     const created = await tx.order.create({
       data: {
+        number,
+        numberPeriod: period,
         orderType: body.orderType,
         ...(customerId ? { customerId } : {}),
         customerFirstName: body.customerFirstName,
@@ -612,7 +617,9 @@ export async function createOrder(
       where: { id: created.id },
       include: orderInclude,
     });
-  });
+    // Más holgado que los 5 s por defecto: un pedido hace varias escrituras y
+    // un momento lento de la base no debe tumbar el pedido de un cliente.
+  }, { maxWait: 10_000, timeout: 20_000 });
 
   return { ok: true, order };
 }
