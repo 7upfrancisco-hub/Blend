@@ -9,7 +9,7 @@ import {
   SESSION_RENEW_AFTER_SECONDS,
   SUPERADMIN_SESSION_COOKIE,
 } from "@/lib/auth";
-import { TENANT_HEADER } from "@/lib/tenant";
+import { TENANT_HEADER, USER_HEADER } from "@/lib/tenant";
 
 export const config = {
   matcher: [
@@ -137,6 +137,9 @@ export async function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete(TENANT_HEADER);
   headers.set(TENANT_HEADER, session.tenantId);
+  // Igual con el usuario: sale de la sesión firmada, nunca de lo que mande el cliente.
+  headers.delete(USER_HEADER);
+  headers.set(USER_HEADER, encodeURIComponent(session.sub));
   const response = NextResponse.next({ request: { headers } });
 
   // Renovación con el uso: si la sesión se emitió hace más de una hora, se

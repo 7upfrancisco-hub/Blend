@@ -4,8 +4,15 @@
 // del servidor) — solo los assets estáticos versionados de Next
 // (`/_next/static/...`, con hash en el nombre, seguros de cachear para
 // siempre) y las imágenes subidas al local (`/uploads/...`).
-const CACHE_NAME = "blend-static-v1";
+// v2: invalida el caché anterior (en desarrollo llegó a guardar archivos de
+// `next dev`, que no llevan hash y cambian todo el tiempo).
+const CACHE_NAME = "blend-static-v2";
 const CACHEABLE_PREFIXES = ["/_next/static/", "/uploads/"];
+// En localhost corre `next dev`: sus archivos de /_next/static/ NO tienen hash en
+// el nombre y cambian en cada edición, así que cachearlos "para siempre" mezcla
+// archivos viejos con páginas nuevas y rompe la app ("Cannot read properties of
+// undefined (reading 'call')"). En desarrollo el service worker no cachea nada.
+const IS_DEV_HOST = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -23,7 +30,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  if (event.request.method !== "GET" || IS_DEV_HOST) return;
 
   const url = new URL(event.request.url);
   if (!CACHEABLE_PREFIXES.some((p) => url.pathname.startsWith(p))) return;

@@ -3,6 +3,8 @@
 // header por el que viaja (para no repetirlo hardcodeado en dos archivos) y
 // un helper para leerlo del lado de la route handler.
 export const TENANT_HEADER = "x-tenant-id";
+// Usuario de la sesión (login), para dejar constancia de quién hizo un cambio.
+export const USER_HEADER = "x-user-name";
 
 // Lee el tenantId que middleware.ts puso en el request. Si no está (no
 // debería pasar nunca en una ruta cubierta por el matcher de
@@ -16,4 +18,15 @@ export function requireTenantId(request: Request): string {
     );
   }
   return tenantId;
+}
+
+// Login de quien hace el request (lo pone middleware.ts tras validar la sesión).
+export function getUserName(request: Request): string | null {
+  const raw = request.headers.get(USER_HEADER);
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }

@@ -49,6 +49,11 @@ const GROUPS = [
         label: "Adicionales",
         desc: "Guarniciones, salsas, quitar ingredientes",
       },
+      {
+        href: "/admin/stock",
+        label: "Stock",
+        desc: "Insumos, entradas, mermas y alertas",
+      },
     ],
   },
   {
@@ -97,6 +102,8 @@ export default function DashboardClient() {
   // sola vez (no con el refresco de 60s de los KPIs): cambia a lo sumo una
   // vez por mes o cuando Blend registra un pago.
   const [billing, setBilling] = useState<MyBillingDTO | null>(null);
+  // Insumos bajos o sin stock (solo si el local activó el control de stock).
+  const [stockAlerts, setStockAlerts] = useState<{ low: number; out: number } | null>(null);
 
   useEffect(() => {
     apiFetch<MyBillingDTO>("/api/admin/billing").then(setBilling).catch(() => {});
@@ -106,6 +113,9 @@ export default function DashboardClient() {
     function load() {
       apiFetch<Metrics>("/api/admin/metrics").then(setMetrics).catch(() => {});
       apiFetch<Settings>("/api/admin/settings").then(setSettings).catch(() => {});
+      apiFetch<{ enabled: boolean; low: number; out: number }>("/api/admin/stock/summary")
+        .then((r) => setStockAlerts(r.enabled ? { low: r.low, out: r.out } : null))
+        .catch(() => {});
       apiFetch<{ summary: { revenue: number; avgTicket: number } }>(
         "/api/admin/metrics/history"
       )
@@ -177,8 +187,21 @@ export default function DashboardClient() {
                     href={link.href}
                     className="-mx-3 block rounded-lg px-3 py-2 transition hover:bg-white hover:shadow-sm"
                   >
-                    <span className="text-sm font-medium text-neutral-800">
+                    <span className="flex items-center gap-2 text-sm font-medium text-neutral-800">
                       {link.label}
+                      {link.href === "/admin/stock" &&
+                        stockAlerts &&
+                        stockAlerts.low + stockAlerts.out > 0 && (
+                          <span
+                            className={
+                              "rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none text-white " +
+                              (stockAlerts.out > 0 ? "bg-red-600" : "bg-amber-500")
+                            }
+                            title={`${stockAlerts.out} sin stock · ${stockAlerts.low} con stock bajo`}
+                          >
+                            {stockAlerts.low + stockAlerts.out}
+                          </span>
+                        )}
                     </span>
                     <span className="block text-xs text-neutral-400">
                       {link.desc}

@@ -47,6 +47,9 @@ model Tenant {
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
   announcements   Announcement[]
   supportMessages SupportMessage[]
+  // Stock (insumos y sus movimientos).
+  stockItems      StockItem[]
+  stockMovements  StockMovement[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber Int             @default(0)
@@ -589,6 +592,10 @@ model Settings {
   // hacer pedidos (banner con closedTitle/closedMessage). deliveryEnabled /
   // pickupEnabled cierran un canal puntual sin cerrar todo el local. Todo se
   // togglea desde el header de /comanda.
+  // Módulo de stock: lo prende cada local cuando está listo para usarlo.
+  // stockStartedAt = desde cuándo cuenta (los pedidos anteriores no descuentan).
+  stockEnabled            Boolean  @default(false)
+  stockStartedAt          DateTime?
   storeOpen               Boolean  @default(true)
   deliveryEnabled         Boolean  @default(true)
   pickupEnabled           Boolean  @default(true)
@@ -735,4 +742,85 @@ model RateLimit {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+
+// --- Stock (insumos y movimientos) -------------------------------------------
+
+// Unidad en que un insumo se controla. La cantidad se guarda SIEMPRE en la
+// unidad base de su familia: gramos (G/KG), mililitros (ML/L) o unidades (UNIT).
+// Así 8,4 kg se guarda como 8400 g y no hay conversiones al sumar y restar.
+enum StockUnit {
+  G
+  KG
+  ML
+  L
+  UNIT
+}
+
+// SALE y REVERSAL los usa el descuento automático por venta (se cargan solos).
+enum StockMovementType {
+  ENTRY
+  SALE
+  WASTE
+  INTERNAL
+  ADJUSTMENT
+  REVERSAL
+}
+
+model StockItem {
+  id          String          @id @default(cuid())
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId    String
+  name        String
+  // Unidad de control (cómo se muestra y se carga). Dentro de la misma familia
+  // se puede cambiar (kg <-> g); de familia, solo si todavía no tiene movimientos.
+  unit        StockUnit
+  // Solo para UNIT: cómo se llama la unidad ("feta", "porción", "u.").
+  unitLabel   String?
+  // Existencias actuales, en unidad base.
+  quantity    Decimal         @default(0) @db.Decimal(18, 3)
+  // Mínimo para alertar, en unidad base. 0 = sin alerta.
+  minQuantity Decimal         @default(0) @db.Decimal(18, 3)
+  // Costo de la última compra, por unidad de control (ej. $12.100 por kg).
+  lastCost    Float?
+  active      Boolean         @default(true)
+  movements   StockMovement[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+// Toda variación de stock deja una fila: es el historial auditable. Nunca se
+// edita ni se borra; un error se corrige con otro movimiento.
+model StockMovement {
+  id           String            @id @default(cuid())
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId     String
+  item         StockItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemId       String
+  type         StockMovementType
+  // Variación en unidad base: positiva suma, negativa resta.
+  delta        Decimal           @db.Decimal(18, 3)
+  // Existencias que quedaron después de este movimiento.
+  balanceAfter Decimal           @db.Decimal(18, 3)
+  // Entradas: costo por unidad de control y proveedor.
+  unitCost     Float?
+  supplier     String?
+  // Mermas: vencido / quemado / roto / otro.
+  reason       String?
+  note         String?
+  // Login que cargó el movimiento manual (null en los automáticos).
+  userName     String?
+  // Pedido que originó la salida (ventas y reversiones).
+  orderId      String?
+  // Fecha del hecho (puede ser anterior a la carga, p. ej. una compra de ayer).
+  occurredAt   DateTime          @default(now())
+  createdAt    DateTime          @default(now())
+
+  @@index([tenantId, occurredAt])
+  @@index([itemId, occurredAt])
+  @@index([orderId])
 }
