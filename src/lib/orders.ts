@@ -208,7 +208,7 @@ export async function resolveItems(
       quantity: item.quantity,
       notes: item.notes,
       options: {
-        create: chosenOptions.map((o) => ({ name: o.title, price: o.price })),
+        create: chosenOptions.map((o) => ({ optionId: o.id, name: o.title, price: o.price })),
       },
     };
   });
@@ -300,7 +300,7 @@ export async function updateOrderItems(
         quantity: line.quantity,
         notes: item.notes ?? undefined,
         options: {
-          create: item.options.map((o) => ({ name: o.name, price: o.price })),
+          create: item.options.map((o) => ({ optionId: o.optionId, name: o.name, price: o.price })),
         },
       });
     } else {

@@ -531,7 +531,14 @@ export default function PedidosClient() {
       )}
 
       {modal?.kind === "details" && (
-        <DetailsModal order={modal.order} onClose={() => setModal(null)} />
+        <DetailsModal
+          order={modal.order}
+          onClose={() => setModal(null)}
+          onReverted={() => {
+            setModal(null);
+            load();
+          }}
+        />
       )}
       {modal?.kind === "contact" && (
         <ContactModal order={modal.order} onClose={() => setModal(null)} />
@@ -575,12 +582,105 @@ function ModalShell({
   );
 }
 
+// Stock del pedido: cuándo descontó los insumos y, si hizo falta, devolverlos.
+// Solo aparece si el pedido descontó stock. No cambia el estado ni la facturación.
+function StockSection({
+  order,
+  onReverted,
+}: {
+  order: OrderDTO;
+  onReverted: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function revert() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/stock/orders/${order.id}/revert`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      onReverted();
+    } catch (err) {
+      setError((err as ApiError).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-neutral-100 pt-3 text-sm">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        Stock
+      </p>
+      {order.stockReversedAt ? (
+        <p className="text-neutral-500">
+          Los insumos de este pedido se devolvieron al stock el{" "}
+          {fmtDateTime(order.stockReversedAt)}.
+        </p>
+      ) : (
+        <>
+          <p className="text-neutral-600">
+            Descontó stock el {fmtDateTime(order.stockAppliedAt as string)}.
+          </p>
+          {!open ? (
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="mt-2 rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+            >
+              Devolver stock
+            </button>
+          ) : (
+            <div className="mt-2 space-y-2">
+              <p className="text-xs text-neutral-500">
+                Suma de nuevo los insumos al stock. No cambia el estado del pedido ni
+                la facturación, y se puede hacer una sola vez.
+              </p>
+              <input
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Motivo (por ejemplo: se cargó mal el pedido)"
+                maxLength={150}
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+              />
+              {error && <p className="text-xs text-red-600">{error}</p>}
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={revert}
+                  disabled={busy || reason.trim().length < 3}
+                  className="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {busy ? "Devolviendo..." : "Confirmar devolución"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="text-xs font-medium text-neutral-500 hover:underline"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function DetailsModal({
   order,
   onClose,
+  onReverted,
 }: {
   order: OrderDTO;
   onClose: () => void;
+  onReverted: () => void;
 }) {
   const subtotal = order.total - order.deliveryFee;
   return (
@@ -682,6 +782,10 @@ function DetailsModal({
           <span>{formatCurrency(order.total)}</span>
         </div>
       </div>
+
+      {order.stockAppliedAt && (
+        <StockSection order={order} onReverted={onReverted} />
+      )}
     </ModalShell>
   );
 }

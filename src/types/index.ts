@@ -232,6 +232,9 @@ export interface OrderDTO {
   total: number;
   status: OrderStatus;
   extraDelayMinutes: number;
+  // Stock: cuándo descontó los insumos / cuándo se devolvieron (null = no).
+  stockAppliedAt?: string | null;
+  stockReversedAt?: string | null;
   notes: string | null;
   // Motivo de cancelación que carga el local (solo si status === "CANCELLED").
   // Interno: no viaja en el endpoint público /api/orders/[id].

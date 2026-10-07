@@ -58,6 +58,16 @@ export async function GET(request: Request) {
     include: { item: { select: { name: true, unit: true, unitLabel: true } } },
   });
 
+  // Número de los pedidos que originaron ventas/devoluciones.
+  const orderIds = [...new Set(rows.map((m) => m.orderId).filter((id): id is string => !!id))];
+  const orders = orderIds.length
+    ? await prisma.order.findMany({
+        where: { id: { in: orderIds }, tenantId },
+        select: { id: true, number: true },
+      })
+    : [];
+  const numberById = new Map(orders.map((o) => [o.id, o.number]));
+
   const dtos: StockMovementDTO[] = rows.map((m) => ({
     id: m.id,
     itemId: m.itemId,
@@ -72,6 +82,7 @@ export async function GET(request: Request) {
     note: m.note,
     userName: m.userName,
     orderId: m.orderId,
+    orderNumber: m.orderId ? numberById.get(m.orderId) ?? null : null,
     occurredAt: m.occurredAt.toISOString(),
   }));
   return NextResponse.json(dtos);

@@ -7,6 +7,7 @@ import { notifyOrderConfirmed } from "@/lib/notifications/whatsapp";
 import { notifyOrderReady } from "@/lib/push";
 import { orderInclude } from "@/lib/orders";
 import { canTransition, transitionError } from "@/lib/order-status";
+import { applyStockAfterDelivery } from "@/lib/stock-orders";
 import { requireTenantId } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -122,6 +123,7 @@ export async function PATCH(
     const order = await prisma.$transaction(async (tx) => {
       const data = {
         ...(statusChange ? { status: statusChange } : {}),
+        ...(statusChange === "DELIVERED" ? { deliveredAt: new Date() } : {}),
         ...(driverId !== undefined ? { driverId } : {}),
         ...(extraDelayMinutes !== undefined ? { extraDelayMinutes } : {}),
         // El motivo solo se guarda junto con la cancelación.
@@ -184,6 +186,14 @@ export async function PATCH(
           console.error("WhatsApp: aviso de confirmación falló:", err);
         })
       );
+    }
+
+    // Stock: al pasar a Entregado se descuentan los insumos de la receta. Va con
+    // `waitUntil` (después de responder): la cocina no espera ese trabajo y un
+    // problema de stock nunca frena una entrega — si falla, queda pendiente y se
+    // reintenta en la próxima entrega.
+    if (statusChange === "DELIVERED") {
+      waitUntil(applyStockAfterDelivery(order.id, tenantId));
     }
 
     // Push del navegador: SOLO en la transición a "Listo" (a pedido explícito

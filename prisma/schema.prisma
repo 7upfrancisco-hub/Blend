@@ -50,6 +50,7 @@ model Tenant {
   // Stock (insumos y sus movimientos).
   stockItems      StockItem[]
   stockMovements  StockMovement[]
+  recipeLines     RecipeLine[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber Int             @default(0)
@@ -159,6 +160,7 @@ model Product {
   category          Category               @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   categoryId        String
   modifierGroups    ProductModifierGroup[]
+  recipeLines       RecipeLine[]
   orderItems        OrderItem[]
   tenant            Tenant?                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId          String?
@@ -320,6 +322,12 @@ model Order {
   // Demora extra en minutos que carga el local para este pedido puntual; se
   // suma al tiempo de preparación del canal (Settings.prepTime*Minutes).
   extraDelayMinutes Int         @default(0)
+  // Cuándo pasó a Entregado (los anteriores al stock quedan en null).
+  deliveredAt       DateTime?
+  // Stock: cuándo se descontaron los insumos de este pedido (una sola vez) y, si
+  // se devolvieron, cuándo. null = todavía no descontó.
+  stockAppliedAt    DateTime?
+  stockReversedAt   DateTime?
   notes             String?
   // Motivo que el local escribe al cancelar un pedido desde la comanda.
   // Obligatorio en la transición a CANCELLED; interno (no se muestra al cliente).
@@ -542,6 +550,10 @@ model OrderItemOption {
   id          String    @id @default(cuid())
   orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
   orderItemId String
+  // Id del adicional (ModifierOption) que se eligió. Sin relación a propósito: el
+  // adicional se puede borrar o renombrar y el pedido conserva su snapshot. Lo usa
+  // el stock para saber qué consumió cada adicional. null en pedidos anteriores.
+  optionId    String?
   name        String
   price       Float
 }
@@ -786,6 +798,7 @@ model StockItem {
   lastCost    Float?
   active      Boolean         @default(true)
   movements   StockMovement[]
+  recipeLines RecipeLine[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -820,7 +833,39 @@ model StockMovement {
   occurredAt   DateTime          @default(now())
   createdAt    DateTime          @default(now())
 
+  // Un pedido descuenta (o devuelve) cada insumo una sola vez: aunque dos
+  // procesos intenten a la vez, la base rechaza el segundo. (orderId null = manual.)
+  @@unique([orderId, itemId, type])
   @@index([tenantId, occurredAt])
   @@index([itemId, occurredAt])
   @@index([orderId])
+}
+
+// A qué pedidos aplica una línea de receta (p. ej. la caja solo en envíos).
+enum RecipeScope {
+  ALWAYS
+  DELIVERY
+  PICKUP
+}
+
+// Receta de un producto: cuánto de un insumo consume UNA unidad vendida. La
+// cantidad va en unidad base del insumo (g, ml o unidades). Cambiar una receta
+// solo afecta las entregas futuras: cada venta guarda lo que realmente descontó.
+model RecipeLine {
+  id        String      @id @default(cuid())
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  // Un insumo con recetas no se puede borrar (se desactiva).
+  item      StockItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemId    String
+  quantity  Decimal     @db.Decimal(18, 3)
+  appliesTo RecipeScope @default(ALWAYS)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([productId, itemId])
+  @@index([tenantId])
+  @@index([itemId])
 }

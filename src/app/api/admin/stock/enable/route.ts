@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const schema = z.object({ enabled: z.boolean() });
 
 // Activa o desactiva el control de stock del local. La fecha de inicio se fija
-// la primera vez que se activa: desde ahí cuentan los pedidos (los anteriores no
+// al activarlo: desde ahí cuentan los pedidos entregados (los anteriores no
 // descuentan). Desactivar no borra nada: insumos e historial se conservan.
 export async function POST(request: Request) {
   const tenantId = requireTenantId(request);
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
 
   const current = await prisma.settings.findUnique({
     where: { tenantId },
-    select: { stockStartedAt: true },
+    select: { stockEnabled: true },
   });
   const settings = await prisma.settings.upsert({
     where: { tenantId },
@@ -32,7 +32,9 @@ export async function POST(request: Request) {
     },
     update: {
       stockEnabled: enabled,
-      ...(enabled && !current?.stockStartedAt ? { stockStartedAt: new Date() } : {}),
+      // Cada vez que se (re)activa arranca a contar desde ese momento: los pedidos
+      // entregados mientras estuvo apagado no descuentan.
+      ...(enabled && !current?.stockEnabled ? { stockStartedAt: new Date() } : {}),
     },
     select: { stockEnabled: true, stockStartedAt: true },
   });

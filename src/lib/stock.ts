@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { StockMovementType, StockUnit } from "@prisma/client";
+import type { RecipeScope, StockMovementType, StockUnit } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -80,6 +80,8 @@ export interface StockItemDTO {
   lastCost: number | null;
   active: boolean;
   hasMovements: boolean;
+  // En cuántas recetas se usa (un insumo con recetas no se puede borrar).
+  recipeCount: number;
 }
 
 export const itemSelect = {
@@ -91,7 +93,7 @@ export const itemSelect = {
   minQuantity: true,
   lastCost: true,
   active: true,
-  _count: { select: { movements: true } },
+  _count: { select: { movements: true, recipeLines: true } },
 } satisfies Prisma.StockItemSelect;
 
 type ItemWithCount = Prisma.StockItemGetPayload<{ select: typeof itemSelect }>;
@@ -109,6 +111,7 @@ export function toItemDTO(i: ItemWithCount): StockItemDTO {
     lastCost: i.lastCost,
     active: i.active,
     hasMovements: i._count.movements > 0,
+    recipeCount: i._count.recipeLines,
   };
 }
 
@@ -127,6 +130,8 @@ export interface StockMovementDTO {
   note: string | null;
   userName: string | null;
   orderId: string | null;
+  // Número del pedido (ventas y devoluciones).
+  orderNumber: number | null;
   occurredAt: string;
 }
 
@@ -225,4 +230,39 @@ export async function stockGate(tenantId: string): Promise<NextResponse | null> 
     { error: "El control de stock no está activado en este local." },
     { status: 409 }
   );
+}
+
+// --- Recetas (DTOs) -----------------------------------------------------------
+
+export interface RecipeSummaryDTO {
+  productId: string;
+  name: string;
+  categoryName: string;
+  available: boolean;
+  // Precio de venta vigente (con descuento si lo tiene).
+  price: number;
+  lines: number;
+  // Costo estimado de una unidad (null si no tiene receta).
+  cost: number | null;
+  // Insumos de la receta que todavía no tienen costo cargado.
+  missingCost: number;
+}
+
+export interface RecipeLineDTO {
+  itemId: string;
+  itemName: string;
+  unit: StockUnit;
+  unitText: string;
+  // En la unidad de control del insumo.
+  quantity: number;
+  appliesTo: RecipeScope;
+}
+
+export interface RecipeDTO {
+  productId: string;
+  name: string;
+  price: number;
+  lines: RecipeLineDTO[];
+  cost: number | null;
+  missingCost: number;
 }

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
-import type { StockItemDTO, StockMovementDTO } from "@/lib/stock";
+import type { RecipeSummaryDTO, StockItemDTO, StockMovementDTO } from "@/lib/stock";
 import { ItemModal, MoveModal, type MoveType } from "./stock-modals";
 import { REASON_LABEL, fmtQty } from "./stock-shared";
+import { RecipeModal } from "./recipe-modal";
 
 const AR_TZ = "America/Argentina/Buenos_Aires";
 
@@ -64,13 +65,19 @@ type ModalState =
 
 export default function StockClient() {
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [tab, setTab] = useState<"items" | "moves">("items");
+  const [tab, setTab] = useState<"items" | "moves" | "recipes">("items");
   const [items, setItems] = useState<StockItemDTO[] | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Recetas
+  const [recipes, setRecipes] = useState<RecipeSummaryDTO[] | null>(null);
+  const [onlyNoRecipe, setOnlyNoRecipe] = useState(false);
+  const [recipeFor, setRecipeFor] = useState<{ productId: string; name: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Historial
   const [moves, setMoves] = useState<StockMovementDTO[] | null>(null);
@@ -96,6 +103,14 @@ export default function StockClient() {
     }
   }, []);
 
+  const loadRecipes = useCallback(async () => {
+    try {
+      setRecipes(await apiFetch<RecipeSummaryDTO[]>("/api/admin/stock/recipes"));
+    } catch (err) {
+      setError((err as ApiError).message);
+    }
+  }, []);
+
   const loadMoves = useCallback(async () => {
     const qs = new URLSearchParams();
     if (fItem) qs.set("itemId", fItem);
@@ -114,8 +129,11 @@ export default function StockClient() {
   }, [loadSummary]);
 
   useEffect(() => {
-    if (summary?.enabled) loadItems();
-  }, [summary?.enabled, loadItems]);
+    if (summary?.enabled) {
+      loadItems();
+      loadRecipes();
+    }
+  }, [summary?.enabled, loadItems, loadRecipes]);
 
   useEffect(() => {
     if (summary?.enabled && tab === "moves") loadMoves();
@@ -138,7 +156,12 @@ export default function StockClient() {
   }
 
   async function refreshAll() {
-    await Promise.all([loadSummary(), loadItems(), tab === "moves" ? loadMoves() : Promise.resolve()]);
+    await Promise.all([
+      loadSummary(),
+      loadItems(),
+      loadRecipes(),
+      tab === "moves" ? loadMoves() : Promise.resolve(),
+    ]);
   }
 
   async function toggleActive(item: StockItemDTO) {
@@ -149,6 +172,25 @@ export default function StockClient() {
         body: JSON.stringify({ active: !item.active }),
       });
       await refreshAll();
+    } catch (err) {
+      setError((err as ApiError).message);
+    }
+  }
+
+  async function controlByUnits(r: RecipeSummaryDTO) {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{ itemId: string; reused: boolean }>(
+        `/api/admin/stock/recipes/${r.productId}/simple`,
+        { method: "POST" }
+      );
+      await refreshAll();
+      setNotice(
+        res.reused
+          ? `"${r.name}" ahora descuenta 1 unidad del insumo que ya tenías con ese nombre.`
+          : `Listo: creé el insumo "${r.name}" y cada venta descuenta 1 unidad. Cargá una entrada en "Insumos" para indicar cuántas tenés.`
+      );
     } catch (err) {
       setError((err as ApiError).message);
     }
@@ -252,7 +294,7 @@ export default function StockClient() {
                               >
                                 {i.active ? "Desactivar" : "Activar"}
                               </button>
-                              {!i.hasMovements && (
+                              {!i.hasMovements && i.recipeCount === 0 && (
                                 <button
                                   type="button"
                                   onClick={() => removeItem(i)}
@@ -352,6 +394,7 @@ export default function StockClient() {
         {(
           [
             ["items", "Insumos"],
+            ["recipes", "Recetas"],
             ["moves", "Movimientos"],
           ] as const
         ).map(([key, label]) => (
@@ -372,8 +415,20 @@ export default function StockClient() {
       </div>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {notice && (
+        <p className="mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>
+      )}
 
-      {tab === "items" ? (
+      {tab === "recipes" ? (
+        <RecipesTab
+          recipes={recipes}
+          itemsCount={(items ?? []).filter((i) => i.active).length}
+          onlyNoRecipe={onlyNoRecipe}
+          setOnlyNoRecipe={setOnlyNoRecipe}
+          onEdit={(r) => setRecipeFor({ productId: r.productId, name: r.name })}
+          onControlByUnits={controlByUnits}
+        />
+      ) : tab === "items" ? (
         <div>
           {items === null ? (
             <p className="text-neutral-500">Cargando...</p>
@@ -587,7 +642,7 @@ export default function StockClient() {
                           m.reason ? REASON_LABEL[m.reason] ?? m.reason : null,
                           m.unitCost != null ? `${formatCurrency(m.unitCost)}/${m.unitText}` : null,
                           m.note,
-                          m.orderId ? "Pedido" : null,
+                          m.orderNumber ? `Pedido #${m.orderNumber}` : m.orderId ? "Pedido" : null,
                         ]
                           .filter(Boolean)
                           .join(" · ") || "—"}
@@ -624,6 +679,19 @@ export default function StockClient() {
         </button>
       </div>
 
+      {recipeFor && (
+        <RecipeModal
+          productId={recipeFor.productId}
+          productName={recipeFor.name}
+          items={items ?? []}
+          onClose={() => setRecipeFor(null)}
+          onSaved={async () => {
+            setRecipeFor(null);
+            setNotice(null);
+            await refreshAll();
+          }}
+        />
+      )}
       {modal?.kind === "item" && (
         <ItemModal
           item={modal.item}
@@ -644,6 +712,174 @@ export default function StockClient() {
             await refreshAll();
           }}
         />
+      )}
+    </div>
+  );
+}
+
+
+function RecipesTab({
+  recipes,
+  itemsCount,
+  onlyNoRecipe,
+  setOnlyNoRecipe,
+  onEdit,
+  onControlByUnits,
+}: {
+  recipes: RecipeSummaryDTO[] | null;
+  itemsCount: number;
+  onlyNoRecipe: boolean;
+  setOnlyNoRecipe: (v: boolean) => void;
+  onEdit: (r: RecipeSummaryDTO) => void;
+  onControlByUnits: (r: RecipeSummaryDTO) => void;
+}) {
+  if (recipes === null) return <p className="text-neutral-500">Cargando...</p>;
+
+  const pending = recipes.filter((r) => r.lines === 0).length;
+  const visible = recipes.filter((r) => !onlyNoRecipe || r.lines === 0);
+
+  // "Sin costo" si ningún insumo de la receta tiene costo cargado (en vez de $ 0).
+  const costText = (r: RecipeSummaryDTO) =>
+    r.cost === null
+      ? "—"
+      : r.cost === 0 && r.missingCost > 0
+        ? "Sin costo"
+        : `${formatCurrency(Math.round(r.cost))}${r.missingCost > 0 ? "*" : ""}`;
+
+  const margin = (r: RecipeSummaryDTO) =>
+    r.cost !== null && r.missingCost === 0 && r.price > 0
+      ? Math.round((1 - r.cost / r.price) * 100)
+      : null;
+
+  const status = (r: RecipeSummaryDTO) =>
+    r.lines === 0 ? (
+      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+        Sin receta
+      </span>
+    ) : (
+      <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">
+        {r.lines} insumo{r.lines > 1 ? "s" : ""}
+      </span>
+    );
+
+  const actions = (r: RecipeSummaryDTO) => (
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <button
+        type="button"
+        onClick={() => onEdit(r)}
+        className="rounded-md border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+      >
+        {r.lines === 0 ? "Armar receta" : "Editar receta"}
+      </button>
+      {r.lines === 0 && (
+        <button
+          type="button"
+          onClick={() => onControlByUnits(r)}
+          title="Crea un insumo con el nombre del producto y descuenta 1 unidad por venta"
+          className="rounded-md border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+        >
+          Controlar por unidades
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div>
+      <p className="mb-4 text-sm text-neutral-500">
+        La receta de cada producto indica qué insumos consume una unidad. Al entregar un
+        pedido, esos insumos se descuentan solos del stock. Los productos sin receta no
+        descuentan nada.
+      </p>
+      {itemsCount === 0 && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Primero cargá tus insumos en la pestaña &quot;Insumos&quot; (o usá &quot;Controlar por
+          unidades&quot; en un producto, que crea el insumo por vos).
+        </p>
+      )}
+      {recipes.length === 0 ? (
+        <p className="rounded-2xl border border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
+          Todavía no tenés productos cargados.
+        </p>
+      ) : (
+        <>
+          {pending > 0 && (
+            <p className="mb-3 text-sm text-amber-700">
+              <strong>{pending}</strong> producto{pending > 1 ? "s" : ""} sin receta.
+            </p>
+          )}
+
+          <ul className="space-y-3 sm:hidden">
+            {visible.map((r) => (
+              <li key={r.productId} className="rounded-2xl border border-neutral-200 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-neutral-900">{r.name}</p>
+                    <p className="text-xs text-neutral-400">{r.categoryName}</p>
+                  </div>
+                  {status(r)}
+                </div>
+                {r.lines > 0 && (
+                  <p className="mt-1 text-sm text-neutral-600">
+                    Costo {costText(r)} · Precio {formatCurrency(r.price)}
+                    {margin(r) !== null && ` · Margen ${margin(r)}%`}
+                  </p>
+                )}
+                <div className="mt-3">{actions(r)}</div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-2xl border border-neutral-200 sm:block">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="bg-neutral-50 text-neutral-500">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Producto</th>
+                  <th className="px-4 py-3 font-medium">Receta</th>
+                  <th className="px-4 py-3 text-right font-medium">Costo</th>
+                  <th className="px-4 py-3 text-right font-medium">Precio</th>
+                  <th className="px-4 py-3 text-right font-medium">Margen</th>
+                  <th className="px-4 py-3 font-medium" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {visible.map((r) => (
+                  <tr key={r.productId}>
+                    <td className="px-4 py-3">
+                      <span className="font-medium text-neutral-900">{r.name}</span>
+                      <span className="block text-xs text-neutral-400">{r.categoryName}</span>
+                    </td>
+                    <td className="px-4 py-3">{status(r)}</td>
+                    <td
+                      className="px-4 py-3 text-right tabular-nums text-neutral-600"
+                      title={r.missingCost > 0 ? `Faltan costos de ${r.missingCost} insumo(s)` : undefined}
+                    >
+                      {costText(r)}
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums text-neutral-600">
+                      {formatCurrency(r.price)}
+                    </td>
+                    <td className="px-4 py-3 text-right tabular-nums text-neutral-600">
+                      {margin(r) !== null ? `${margin(r)}%` : "—"}
+                    </td>
+                    <td className="px-4 py-3">{actions(r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-sm text-neutral-500">
+            <input
+              type="checkbox"
+              checked={onlyNoRecipe}
+              onChange={(e) => setOnlyNoRecipe(e.target.checked)}
+            />
+            Ver solo los productos sin receta
+          </label>
+          <p className="mt-2 text-xs text-neutral-400">
+            * Al costo le faltan insumos que todavía no tienen costo cargado.
+          </p>
+        </>
       )}
     </div>
   );

@@ -17,7 +17,7 @@ import {
 
 export type MoveType = "ENTRY" | "WASTE" | "INTERNAL" | "ADJUSTMENT";
 
-function Modal({
+export function Modal({
   title,
   onClose,
   children,
@@ -63,7 +63,7 @@ function Modal({
   );
 }
 
-const inputCls =
+export const inputCls =
   "w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
 
 function Field({
@@ -84,7 +84,7 @@ function Field({
   );
 }
 
-function Actions({
+export function Actions({
   saving,
   label,
   onClose,
