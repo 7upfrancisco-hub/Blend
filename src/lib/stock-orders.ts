@@ -22,6 +22,86 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const;
 
 export type ApplyResult = "applied" | "already";
 
+// --- Cálculo del consumo de un pedido ---------------------------------------------
+
+export interface ConsumptionData {
+  // Receta base de cada producto (cantidad por unidad, en unidad base).
+  baseLines: { productId: string; itemId: string; quantity: Prisma.Decimal.Value; appliesTo: string }[];
+  // Qué hace cada adicional sobre el stock.
+  optionLines: { optionId: string; itemId: string; effect: "ADD" | "REMOVE" | "SPLIT"; quantity: Prisma.Decimal.Value }[];
+  // Grupo al que pertenece cada adicional.
+  optionGroups: Map<string, string>;
+  // Reparto: cantidad (unidad base) que un producto reparte entre las opciones
+  // elegidas de un grupo.
+  pools: { productId: string; groupId: string; quantity: Prisma.Decimal.Value }[];
+}
+
+export interface ConsumptionItem {
+  productId: string | null;
+  quantity: number;
+  optionIds: string[];
+}
+
+// Consumo total del pedido por insumo (unidad base), por cada unidad de producto:
+//   1. receta base (según el canal del pedido);
+//   2. los adicionales elegidos QUITAN insumos de esa receta (REMOVE: "sin cebolla");
+//   3. y SUMAN consumo (ADD: "extra cheddar");
+//   4. si el producto reparte una cantidad entre las opciones de un grupo (helado),
+//      cada gusto elegido recibe su parte en partes iguales (la diferencia de
+//      redondeo se la lleva el primero, así el total es exacto).
+// Todo se multiplica por las unidades vendidas y se suma entre productos.
+export function consumptionFor(
+  orderType: string,
+  items: ConsumptionItem[],
+  data: ConsumptionData
+): Map<string, Prisma.Decimal> {
+  const totals = new Map<string, Prisma.Decimal>();
+  const add = (map: Map<string, Prisma.Decimal>, itemId: string, qty: Prisma.Decimal) =>
+    map.set(itemId, (map.get(itemId) ?? D(0)).plus(qty));
+
+  for (const item of items) {
+    if (!item.productId) continue;
+    const perUnit = new Map<string, Prisma.Decimal>();
+
+    // 1) receta base
+    for (const l of data.baseLines) {
+      if (l.productId !== item.productId) continue;
+      if (l.appliesTo !== "ALWAYS" && l.appliesTo !== orderType) continue;
+      add(perUnit, l.itemId, D(l.quantity));
+    }
+
+    const chosen = item.optionIds;
+    const linesOf = (optionId: string) => data.optionLines.filter((l) => l.optionId === optionId);
+
+    // 2) quitar
+    for (const optionId of chosen) {
+      for (const l of linesOf(optionId)) if (l.effect === "REMOVE") perUnit.delete(l.itemId);
+    }
+    // 3) sumar
+    for (const optionId of chosen) {
+      for (const l of linesOf(optionId)) {
+        if (l.effect === "ADD" && D(l.quantity).gt(0)) add(perUnit, l.itemId, D(l.quantity));
+      }
+    }
+    // 4) reparto entre las opciones elegidas de cada grupo
+    for (const pool of data.pools) {
+      if (pool.productId !== item.productId) continue;
+      const inGroup = chosen.filter((id) => data.optionGroups.get(id) === pool.groupId);
+      if (inGroup.length === 0) continue;
+      const total = D(pool.quantity);
+      const share = total.div(inGroup.length).toDecimalPlaces(3, Prisma.Decimal.ROUND_DOWN);
+      const remainder = total.minus(share.mul(inGroup.length));
+      inGroup.forEach((optionId, idx) => {
+        const mine = idx === 0 ? share.plus(remainder) : share;
+        for (const l of linesOf(optionId)) if (l.effect === "SPLIT") add(perUnit, l.itemId, mine);
+      });
+    }
+
+    for (const [itemId, qty] of perUnit) add(totals, itemId, qty.mul(item.quantity));
+  }
+  return totals;
+}
+
 // Descuenta los insumos de un pedido entregado. Idempotente: si ya se descontó
 // (o no está entregado) no hace nada.
 export async function applyOrderStock(orderId: string, tenantId: string): Promise<ApplyResult> {
@@ -37,35 +117,63 @@ export async function applyOrderStock(orderId: string, tenantId: string): Promis
       where: { id: orderId },
       select: {
         orderType: true,
-        items: { select: { productId: true, quantity: true } },
+        items: {
+          select: {
+            productId: true,
+            quantity: true,
+            options: { select: { optionId: true } },
+          },
+        },
       },
     });
 
     const productIds = [
       ...new Set(order.items.map((i) => i.productId).filter((id): id is string => !!id)),
     ];
-    const lines = productIds.length
-      ? await tx.recipeLine.findMany({
-          where: {
-            tenantId,
-            productId: { in: productIds },
-            // La línea aplica siempre, o solo al canal de este pedido.
-            appliesTo: { in: ["ALWAYS", order.orderType] },
-          },
-          select: { productId: true, itemId: true, quantity: true },
-        })
-      : [];
+    const optionIds = [
+      ...new Set(
+        order.items.flatMap((i) => i.options.map((o) => o.optionId)).filter((id): id is string => !!id)
+      ),
+    ];
 
-    // Consumo total por insumo: receta × unidades vendidas, sumado entre productos.
-    const totals = new Map<string, Prisma.Decimal>();
-    for (const item of order.items) {
-      if (!item.productId) continue;
-      for (const line of lines) {
-        if (line.productId !== item.productId) continue;
-        const use = D(line.quantity).mul(item.quantity);
-        totals.set(line.itemId, (totals.get(line.itemId) ?? D(0)).plus(use));
+    const [baseLines, optionLines, optionRows, pools] = await Promise.all([
+      productIds.length
+        ? tx.recipeLine.findMany({
+            where: { tenantId, productId: { in: productIds } },
+            select: { productId: true, itemId: true, quantity: true, appliesTo: true },
+          })
+        : [],
+      optionIds.length
+        ? tx.optionRecipeLine.findMany({
+            where: { tenantId, optionId: { in: optionIds } },
+            select: { optionId: true, itemId: true, effect: true, quantity: true },
+          })
+        : [],
+      optionIds.length
+        ? tx.modifierOption.findMany({ where: { id: { in: optionIds } }, select: { id: true, groupId: true } })
+        : [],
+      productIds.length
+        ? tx.productModifierGroup.findMany({
+            where: { productId: { in: productIds }, splitQuantity: { not: null } },
+            select: { productId: true, groupId: true, splitQuantity: true },
+          })
+        : [],
+    ]);
+
+    const totals = consumptionFor(
+      order.orderType,
+      order.items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        optionIds: i.options.map((o) => o.optionId).filter((id): id is string => !!id),
+      })),
+      {
+        baseLines,
+        optionLines,
+        optionGroups: new Map(optionRows.map((o) => [o.id, o.groupId])),
+        pools: pools.map((p) => ({ productId: p.productId, groupId: p.groupId, quantity: p.splitQuantity! })),
       }
-    }
+    );
 
     // En orden fijo por insumo: dos pedidos que se entregan a la vez no se
     // bloquean entre sí.

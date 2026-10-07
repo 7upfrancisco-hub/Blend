@@ -168,13 +168,23 @@ export async function applyMovement(
   const guard = m.allowNegative
     ? Prisma.empty
     : Prisma.sql`AND ("quantity" + ${delta}::numeric) >= 0`;
-  const rows = await tx.$queryRaw<{ quantity: Prisma.Decimal }[]>`
+  const rows = await tx.$queryRaw<
+    {
+      quantity: Prisma.Decimal;
+      minQuantity: Prisma.Decimal;
+      name: string;
+      unit: StockUnit;
+      unitLabel: string | null;
+      lastAlert: string | null;
+    }[]
+  >`
     UPDATE "StockItem"
     SET "quantity" = "quantity" + ${delta}::numeric, "updatedAt" = now()
     WHERE "id" = ${m.itemId} AND "tenantId" = ${m.tenantId} ${guard}
-    RETURNING "quantity"`;
+    RETURNING "quantity", "minQuantity", "name", "unit", "unitLabel", "lastAlert"`;
   if (!rows[0]) throw new InsufficientStockError();
-  const balanceAfter = D(rows[0].quantity);
+  const row = rows[0];
+  const balanceAfter = D(row.quantity);
 
   await tx.stockMovement.create({
     data: {
@@ -192,7 +202,47 @@ export async function applyMovement(
       ...(m.occurredAt ? { occurredAt: m.occurredAt } : {}),
     },
   });
+
+  await syncAlert(tx, m.tenantId, m.itemId, row, balanceAfter, m.deltaBase.isNegative());
   return { balanceAfter };
+}
+
+// --- Alertas de stock bajo -------------------------------------------------------
+//
+// Cuando una SALIDA deja un insumo bajo o sin stock, el local recibe un aviso en su
+// campanita ("Stock bajo: Carne..."). Se avisa una sola vez por caída: mientras
+// siga igual de bajo no se repite, y al recuperarse (una entrada) se vuelve a armar.
+
+const ALERT_RANK: Record<string, number> = { OK: 0, LOW: 1, OUT: 2 };
+
+async function syncAlert(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  itemId: string,
+  row: { minQuantity: Prisma.Decimal; name: string; unit: StockUnit; unitLabel: string | null; lastAlert: string | null },
+  balanceAfter: Prisma.Decimal,
+  isOutflow: boolean
+): Promise<void> {
+  const status = stockStatus(balanceAfter, row.minQuantity);
+  const last = row.lastAlert ?? "OK";
+  if (status === last) return;
+
+  const worse = ALERT_RANK[status] > ALERT_RANK[last];
+  if (isOutflow && worse) {
+    const text = unitText(row.unit, row.unitLabel);
+    const qty = fromBase(balanceAfter, row.unit).toLocaleString("es-AR", { maximumFractionDigits: 3 });
+    const min = fromBase(row.minQuantity, row.unit).toLocaleString("es-AR", { maximumFractionDigits: 3 });
+    const body =
+      status === "OUT"
+        ? `Sin stock: ${row.name}. Hay que reponerlo.`
+        : `Stock bajo: ${row.name}. Quedan ${qty} ${text} (mínimo ${min} ${text}).`;
+    await tx.announcement.create({ data: { tenantId, body, auto: true } });
+  }
+  // Sincroniza el estado avisado (sin avisar cuando solo mejora).
+  await tx.stockItem.update({
+    where: { id: itemId },
+    data: { lastAlert: status === "OK" ? null : status },
+  });
 }
 
 // Bloquea la fila del insumo hasta el final de la transacción y devuelve su
@@ -241,7 +291,10 @@ export interface RecipeSummaryDTO {
   available: boolean;
   // Precio de venta vigente (con descuento si lo tiene).
   price: number;
+  // Insumos de la receta base y grupos donde reparte una cantidad entre las
+  // opciones elegidas (p. ej. 1 kg de helado entre sus gustos).
   lines: number;
+  splits: number;
   // Costo estimado de una unidad (null si no tiene receta).
   cost: number | null;
   // Insumos de la receta que todavía no tienen costo cargado.
@@ -263,6 +316,46 @@ export interface RecipeDTO {
   name: string;
   price: number;
   lines: RecipeLineDTO[];
+  // Grupos de adicionales de este producto (para configurar el reparto).
+  groups: RecipeGroupDTO[];
   cost: number | null;
   missingCost: number;
+}
+
+// --- Adicionales y reparto (DTOs) -----------------------------------------------
+
+export type OptionEffectDTO = "ADD" | "REMOVE" | "SPLIT";
+
+export interface OptionLineDTO {
+  itemId: string;
+  itemName: string;
+  unit: StockUnit;
+  unitText: string;
+  effect: OptionEffectDTO;
+  // En la unidad de control del insumo; solo tiene sentido en ADD (0 en el resto).
+  quantity: number;
+}
+
+export interface OptionStockDTO {
+  optionId: string;
+  title: string;
+  active: boolean;
+  lines: OptionLineDTO[];
+}
+
+export interface OptionGroupStockDTO {
+  groupId: string;
+  groupName: string;
+  type: "SINGLE" | "MULTIPLE" | "REMOVE";
+  active: boolean;
+  options: OptionStockDTO[];
+}
+
+// Reparto de un producto en un grupo de adicionales (p. ej. 1 kg entre los gustos).
+export interface RecipeGroupDTO {
+  groupId: string;
+  groupName: string;
+  // Cantidad que se reparte, en splitUnit; null = no reparte.
+  splitQuantity: number | null;
+  splitUnit: StockUnit | null;
 }

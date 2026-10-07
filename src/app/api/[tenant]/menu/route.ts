@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { flattenProductGroups } from "@/lib/modifier-limits";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
+import { getSoldOut } from "@/lib/stock-availability";
 
 export const dynamic = "force-dynamic";
 
@@ -52,5 +53,33 @@ export async function GET(
       }),
     }));
 
-  return NextResponse.json(result);
+  // Stock: si el local pidió ocultar lo que se agota, se sacan de la carta los
+  // productos cuyo insumo no alcanza y los adicionales/gustos sin stock; y un
+  // producto al que no le quedan opciones suficientes para cumplir el mínimo de un
+  // grupo tampoco se muestra (no se podría pedir). Sin ese ajuste no cuesta nada.
+  const soldOut = await getSoldOut(tenant.id);
+  if (!soldOut.products.size && !soldOut.options.size) {
+    return NextResponse.json(result);
+  }
+  const visible = result
+    .map((category) => ({
+      ...category,
+      products: category.products
+        .filter((p) => !soldOut.products.has(p.id))
+        .map((p) => ({
+          ...p,
+          modifierGroups: p.modifierGroups.map((g) => ({
+            ...g,
+            options: g.options.filter((o) => !soldOut.options.has(o.id)),
+          })),
+        }))
+        .filter((p) =>
+          p.modifierGroups.every(
+            (g) => !g.active || g.min <= g.options.filter((o) => o.active).length
+          )
+        ),
+    }))
+    .filter((category) => category.products.length > 0);
+
+  return NextResponse.json(visible);
 }

@@ -10,10 +10,10 @@ export async function GET(request: Request) {
   const tenantId = requireTenantId(request);
   const settings = await prisma.settings.findUnique({
     where: { tenantId },
-    select: { stockEnabled: true, stockStartedAt: true },
+    select: { stockEnabled: true, stockStartedAt: true, stockAutoHide: true },
   });
   if (!settings?.stockEnabled) {
-    return NextResponse.json({ enabled: false, startedAt: null, items: 0, low: 0, out: 0 });
+    return NextResponse.json({ enabled: false, startedAt: null, autoHide: false, items: 0, low: 0, out: 0 });
   }
   const rows = await prisma.$queryRaw<{ items: number; low: number; out: number }[]>`
     SELECT COUNT(*)::int AS items,
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     enabled: true,
     startedAt: settings.stockStartedAt?.toISOString() ?? null,
+    autoHide: settings.stockAutoHide,
     ...r,
   });
 }

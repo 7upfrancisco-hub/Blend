@@ -107,12 +107,12 @@ export async function DELETE(
 
   const existing = await prisma.stockItem.findFirst({
     where: { id: params.id, tenantId },
-    select: { _count: { select: { movements: true, recipeLines: true } } },
+    select: { _count: { select: { movements: true, recipeLines: true, optionLines: true } } },
   });
   if (!existing) {
     return NextResponse.json({ error: "El insumo no existe." }, { status: 404 });
   }
-  if (existing._count.recipeLines > 0) {
+  if (existing._count.recipeLines + existing._count.optionLines > 0) {
     return NextResponse.json(
       { error: "Este insumo se usa en recetas y no se puede borrar. Sacalo de las recetas o desactivalo." },
       { status: 409 }

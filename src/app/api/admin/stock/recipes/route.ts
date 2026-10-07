@@ -26,6 +26,8 @@ export async function GET(request: Request) {
       recipeLines: {
         select: { quantity: true, item: { select: { unit: true, lastCost: true } } },
       },
+      // Un producto que reparte una cantidad entre sus gustos también "tiene receta".
+      modifierGroups: { where: { splitQuantity: { not: null } }, select: { groupId: true } },
     },
   });
 
@@ -38,6 +40,7 @@ export async function GET(request: Request) {
       available: p.available,
       price: p.discountPrice ?? p.price,
       lines: p.recipeLines.length,
+      splits: p.modifierGroups.length,
       cost: c ? c.cost : null,
       missingCost: c ? c.missing : 0,
     };

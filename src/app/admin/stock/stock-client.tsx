@@ -3,16 +3,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
-import type { RecipeSummaryDTO, StockItemDTO, StockMovementDTO } from "@/lib/stock";
+import type {
+  OptionGroupStockDTO,
+  OptionStockDTO,
+  RecipeSummaryDTO,
+  StockItemDTO,
+  StockMovementDTO,
+} from "@/lib/stock";
 import { ItemModal, MoveModal, type MoveType } from "./stock-modals";
 import { REASON_LABEL, fmtQty } from "./stock-shared";
 import { RecipeModal } from "./recipe-modal";
+import { OptionModal } from "./option-modal";
 
 const AR_TZ = "America/Argentina/Buenos_Aires";
 
 interface Summary {
   enabled: boolean;
   startedAt: string | null;
+  autoHide: boolean;
   items: number;
   low: number;
   out: number;
@@ -65,7 +73,7 @@ type ModalState =
 
 export default function StockClient() {
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [tab, setTab] = useState<"items" | "moves" | "recipes">("items");
+  const [tab, setTab] = useState<"items" | "moves" | "recipes" | "options">("items");
   const [items, setItems] = useState<StockItemDTO[] | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +86,12 @@ export default function StockClient() {
   const [onlyNoRecipe, setOnlyNoRecipe] = useState(false);
   const [recipeFor, setRecipeFor] = useState<{ productId: string; name: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Adicionales (qué hace cada opción sobre el stock)
+  const [optionGroups, setOptionGroups] = useState<OptionGroupStockDTO[] | null>(null);
+  const [optionFor, setOptionFor] = useState<{ group: OptionGroupStockDTO; option: OptionStockDTO } | null>(
+    null
+  );
 
   // Historial
   const [moves, setMoves] = useState<StockMovementDTO[] | null>(null);
@@ -111,6 +125,14 @@ export default function StockClient() {
     }
   }, []);
 
+  const loadOptions = useCallback(async () => {
+    try {
+      setOptionGroups(await apiFetch<OptionGroupStockDTO[]>("/api/admin/stock/options"));
+    } catch (err) {
+      setError((err as ApiError).message);
+    }
+  }, []);
+
   const loadMoves = useCallback(async () => {
     const qs = new URLSearchParams();
     if (fItem) qs.set("itemId", fItem);
@@ -132,8 +154,9 @@ export default function StockClient() {
     if (summary?.enabled) {
       loadItems();
       loadRecipes();
+      loadOptions();
     }
-  }, [summary?.enabled, loadItems, loadRecipes]);
+  }, [summary?.enabled, loadItems, loadRecipes, loadOptions]);
 
   useEffect(() => {
     if (summary?.enabled && tab === "moves") loadMoves();
@@ -160,6 +183,7 @@ export default function StockClient() {
       loadSummary(),
       loadItems(),
       loadRecipes(),
+      loadOptions(),
       tab === "moves" ? loadMoves() : Promise.resolve(),
     ]);
   }
@@ -172,6 +196,19 @@ export default function StockClient() {
         body: JSON.stringify({ active: !item.active }),
       });
       await refreshAll();
+    } catch (err) {
+      setError((err as ApiError).message);
+    }
+  }
+
+  async function toggleAutoHide(next: boolean) {
+    setError(null);
+    try {
+      await apiFetch("/api/admin/stock/settings", {
+        method: "POST",
+        body: JSON.stringify({ autoHide: next }),
+      });
+      await loadSummary();
     } catch (err) {
       setError((err as ApiError).message);
     }
@@ -395,6 +432,7 @@ export default function StockClient() {
           [
             ["items", "Insumos"],
             ["recipes", "Recetas"],
+            ["options", "Adicionales"],
             ["moves", "Movimientos"],
           ] as const
         ).map(([key, label]) => (
@@ -419,7 +457,12 @@ export default function StockClient() {
         <p className="mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>
       )}
 
-      {tab === "recipes" ? (
+      {tab === "options" ? (
+        <OptionsTab
+          groups={optionGroups}
+          onConfigure={(group, option) => setOptionFor({ group, option })}
+        />
+      ) : tab === "recipes" ? (
         <RecipesTab
           recipes={recipes}
           itemsCount={(items ?? []).filter((i) => i.active).length}
@@ -660,7 +703,26 @@ export default function StockClient() {
         </div>
       )}
 
-      <div className="mt-10 border-t border-neutral-200 pt-4 text-xs text-neutral-400">
+      <div className="mt-10 rounded-xl border border-neutral-200 p-4">
+        <label className="flex items-start gap-3 text-sm text-neutral-700">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={summary.autoHide}
+            onChange={(e) => toggleAutoHide(e.target.checked)}
+          />
+          <span>
+            <strong>Ocultar de la carta lo que se agota</strong>
+            <span className="mt-0.5 block text-xs text-neutral-500">
+              Los clientes dejan de ver los productos cuyo insumo no alcanza y los gustos o extras sin
+              stock, y no se aceptan pedidos con eso. Vos y tu equipo pueden seguir cargando pedidos
+              desde la comanda. Solo funciona con las recetas y adicionales cargados.
+            </span>
+          </span>
+        </label>
+      </div>
+
+      <div className="mt-6 border-t border-neutral-200 pt-4 text-xs text-neutral-400">
         <button
           type="button"
           disabled={busy}
@@ -679,6 +741,18 @@ export default function StockClient() {
         </button>
       </div>
 
+      {optionFor && (
+        <OptionModal
+          group={optionFor.group}
+          option={optionFor.option}
+          items={items ?? []}
+          onClose={() => setOptionFor(null)}
+          onSaved={async () => {
+            setOptionFor(null);
+            await refreshAll();
+          }}
+        />
+      )}
       {recipeFor && (
         <RecipeModal
           productId={recipeFor.productId}
@@ -735,8 +809,9 @@ function RecipesTab({
 }) {
   if (recipes === null) return <p className="text-neutral-500">Cargando...</p>;
 
-  const pending = recipes.filter((r) => r.lines === 0).length;
-  const visible = recipes.filter((r) => !onlyNoRecipe || r.lines === 0);
+  const hasRecipe = (r: RecipeSummaryDTO) => r.lines + r.splits > 0;
+  const pending = recipes.filter((r) => !hasRecipe(r)).length;
+  const visible = recipes.filter((r) => !onlyNoRecipe || !hasRecipe(r));
 
   // "Sin costo" si ningún insumo de la receta tiene costo cargado (en vez de $ 0).
   const costText = (r: RecipeSummaryDTO) =>
@@ -752,13 +827,18 @@ function RecipesTab({
       : null;
 
   const status = (r: RecipeSummaryDTO) =>
-    r.lines === 0 ? (
+    !hasRecipe(r) ? (
       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
         Sin receta
       </span>
     ) : (
       <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">
-        {r.lines} insumo{r.lines > 1 ? "s" : ""}
+        {[
+          r.lines > 0 ? `${r.lines} insumo${r.lines > 1 ? "s" : ""}` : null,
+          r.splits > 0 ? "reparte entre opciones" : null,
+        ]
+          .filter(Boolean)
+          .join(" + ")}
       </span>
     );
 
@@ -769,9 +849,9 @@ function RecipesTab({
         onClick={() => onEdit(r)}
         className="rounded-md border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
       >
-        {r.lines === 0 ? "Armar receta" : "Editar receta"}
+        {!hasRecipe(r) ? "Armar receta" : "Editar receta"}
       </button>
-      {r.lines === 0 && (
+      {!hasRecipe(r) && (
         <button
           type="button"
           onClick={() => onControlByUnits(r)}
@@ -880,6 +960,76 @@ function RecipesTab({
             * Al costo le faltan insumos que todavía no tienen costo cargado.
           </p>
         </>
+      )}
+    </div>
+  );
+}
+
+
+function OptionsTab({
+  groups,
+  onConfigure,
+}: {
+  groups: OptionGroupStockDTO[] | null;
+  onConfigure: (group: OptionGroupStockDTO, option: OptionStockDTO) => void;
+}) {
+  if (groups === null) return <p className="text-neutral-500">Cargando...</p>;
+
+  const effectText = (o: OptionStockDTO) =>
+    o.lines
+      .map((l) =>
+        l.effect === "ADD"
+          ? `Suma ${fmtQty(l.quantity)} ${l.unitText} de ${l.itemName}`
+          : l.effect === "REMOVE"
+            ? `Quita ${l.itemName}`
+            : `Gusto: ${l.itemName}`
+      )
+      .join(" · ");
+
+  return (
+    <div>
+      <p className="mb-4 text-sm text-neutral-500">
+        Los adicionales también pueden mover el stock: un extra de cheddar descuenta una feta de más, un
+        &quot;sin cebolla&quot; deja de descontar la cebolla, y cada gusto de helado descuenta su parte
+        del pote (el reparto se configura en la receta del producto).
+      </p>
+      {groups.length === 0 ? (
+        <p className="rounded-2xl border border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
+          Todavía no tenés grupos de adicionales. Se crean en &quot;Adicionales&quot; del panel.
+        </p>
+      ) : (
+        <div className="space-y-5">
+          {groups.map((g) => (
+            <section key={g.groupId} className="overflow-hidden rounded-2xl border border-neutral-200">
+              <h3 className="bg-neutral-50 px-4 py-2.5 text-sm font-semibold text-neutral-800">
+                {g.groupName}
+                {!g.active && <span className="ml-2 text-xs font-normal text-neutral-400">(inactivo)</span>}
+              </h3>
+              <ul className="divide-y divide-neutral-100">
+                {g.options.map((o) => (
+                  <li key={o.optionId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className={"text-sm font-medium " + (o.active ? "text-neutral-900" : "text-neutral-400")}>
+                        {o.title}
+                        {!o.active && <span className="ml-2 text-xs font-normal">(inactivo)</span>}
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        {o.lines.length === 0 ? "No afecta el stock" : effectText(o)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onConfigure(g, o)}
+                      className="rounded-md border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+                    >
+                      {o.lines.length === 0 ? "Vincular al stock" : "Editar"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );

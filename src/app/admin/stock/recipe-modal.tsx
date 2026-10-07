@@ -42,6 +42,8 @@ export function RecipeModal({
 }) {
   const [recipe, setRecipe] = useState<RecipeDTO | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  // Reparto por grupo de adicionales: cantidad (texto) y unidad.
+  const [splits, setSplits] = useState<Record<string, { qty: string; unit: Unit }>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [seq, setSeq] = useState(1);
@@ -62,6 +64,17 @@ export function RecipeModal({
           }))
         );
         setSeq(r.lines.length + 1);
+        setSplits(
+          Object.fromEntries(
+            r.groups.map((g) => [
+              g.groupId,
+              {
+                qty: g.splitQuantity !== null ? String(g.splitQuantity) : "",
+                unit: ((g.splitUnit as Unit | null) ?? "KG") as Unit,
+              },
+            ])
+          )
+        );
       })
       .catch((err: ApiError) => {
         if (!cancelled) setError(err.message);
@@ -104,12 +117,21 @@ export function RecipeModal({
       if (q === null || q <= 0) return setError("Cada insumo necesita una cantidad mayor a cero.");
       lines.push({ itemId: r.itemId, quantity: q, unit: r.unit, appliesTo: r.appliesTo });
     }
+    const splitBody = [];
+    for (const g of recipe?.groups ?? []) {
+      const sp = splits[g.groupId];
+      const q = sp ? parseNum(sp.qty) : null;
+      if (sp && sp.qty.trim() && (q === null || q <= 0)) {
+        return setError(`El reparto de "${g.groupName}" no es válido.`);
+      }
+      splitBody.push({ groupId: g.groupId, quantity: q, unit: sp?.unit ?? "KG" });
+    }
     setSaving(true);
     setError(null);
     try {
       await apiFetch(`/api/admin/stock/recipes/${productId}`, {
         method: "PUT",
-        body: JSON.stringify({ lines }),
+        body: JSON.stringify({ lines, splits: splitBody }),
       });
       onSaved();
     } catch (err) {
@@ -265,8 +287,52 @@ export function RecipeModal({
             </div>
           )}
 
+          {recipe.groups.length > 0 && (
+            <div className="space-y-2 border-t border-neutral-100 pt-4">
+              <p className="text-sm font-medium text-neutral-700">Reparto entre las opciones elegidas</p>
+              <p className="text-xs text-neutral-500">
+                Para productos como el helado: cantidad total que se reparte, en partes iguales,
+                entre las opciones que elija el cliente (por ejemplo, 1 kg entre sus gustos).
+                Cada opción tiene que estar vinculada a su insumo en la pestaña
+                &quot;Adicionales&quot;. Vacío = no reparte.
+              </p>
+              {recipe.groups.map((g) => {
+                const sp = splits[g.groupId] ?? { qty: "", unit: "KG" as Unit };
+                return (
+                  <div key={g.groupId} className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-[90px] text-sm text-neutral-700">{g.groupName}</span>
+                    <input
+                      value={sp.qty}
+                      onChange={(e) =>
+                        setSplits((prev) => ({ ...prev, [g.groupId]: { ...sp, qty: e.target.value } }))
+                      }
+                      inputMode="decimal"
+                      placeholder="Cantidad"
+                      aria-label={`Reparto de ${g.groupName}`}
+                      className="w-24 rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                    />
+                    <select
+                      value={sp.unit}
+                      onChange={(e) =>
+                        setSplits((prev) => ({ ...prev, [g.groupId]: { ...sp, unit: e.target.value as Unit } }))
+                      }
+                      aria-label="Unidad del reparto"
+                      className="rounded-lg border border-neutral-300 px-2 py-2 text-sm"
+                    >
+                      {ALL_UNITS.map((u) => (
+                        <option key={u} value={u}>
+                          {unitShort(u) || "u."}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <Actions saving={saving} label="Guardar receta" onClose={onClose} disabled={items.length === 0} />
+          <Actions saving={saving} label="Guardar receta" onClose={onClose} disabled={items.length === 0 && recipe.groups.length === 0} />
         </form>
       )}
     </Modal>

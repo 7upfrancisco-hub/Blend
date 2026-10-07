@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { soldOutError } from "@/lib/stock-availability";
 import { effectiveMax, effectiveMin } from "@/lib/modifier-limits";
 import { nextOrderNumber } from "@/lib/order-number";
 import { z } from "zod";
@@ -474,6 +475,12 @@ export async function createOrder(
         status: 409,
         error: "Mercado Pago no está disponible en este momento. Elegí otro medio de pago.",
       };
+    }
+    // Si el local pidió ocultar lo que se agota, tampoco se aceptan pedidos con eso
+    // (el cliente pudo cargar el carrito antes de que se acabara).
+    if (settings.stockEnabled && settings.stockAutoHide) {
+      const soldOut = await soldOutError(tenantId, body.items);
+      if (soldOut) return { ok: false, status: 409, error: soldOut };
     }
   }
 

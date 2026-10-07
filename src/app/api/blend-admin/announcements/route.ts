@@ -10,6 +10,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const [rows, tenants] = await Promise.all([
     prisma.announcement.findMany({
+      // Los avisos automáticos del sistema (alertas de stock) no van acá: son
+      // para el local, no los escribió Blend.
+      where: { auto: false },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: {

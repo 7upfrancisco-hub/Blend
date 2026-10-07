@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { StockUnit } from "@prisma/client";
+import type { RecipeScope, StockUnit } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
 import {
@@ -11,6 +11,7 @@ import {
   unitText,
   STOCK_UNITS,
   type RecipeDTO,
+  type RecipeGroupDTO,
 } from "@/lib/stock";
 import { recipeCost } from "@/lib/stock-orders";
 
@@ -35,6 +36,18 @@ async function loadRecipe(tenantId: string, productId: string): Promise<RecipeDT
     },
   });
   if (!product) return null;
+  const pmgs = await prisma.productModifierGroup.findMany({
+    where: { productId },
+    orderBy: { order: "asc" },
+    select: { groupId: true, splitQuantity: true, splitUnit: true, group: { select: { name: true } } },
+  });
+  const groups: RecipeGroupDTO[] = pmgs.map((g) => ({
+    groupId: g.groupId,
+    groupName: g.group.name,
+    splitQuantity:
+      g.splitQuantity && g.splitUnit ? fromBase(g.splitQuantity, g.splitUnit) : null,
+    splitUnit: g.splitQuantity ? g.splitUnit : null,
+  }));
   const c = product.recipeLines.length ? recipeCost(product.recipeLines) : null;
   return {
     productId: product.id,
@@ -48,6 +61,7 @@ async function loadRecipe(tenantId: string, productId: string): Promise<RecipeDT
       quantity: fromBase(l.quantity, l.item.unit),
       appliesTo: l.appliesTo,
     })),
+    groups,
     cost: c ? c.cost : null,
     missingCost: c ? c.missing : 0,
   };
@@ -80,6 +94,18 @@ const putSchema = z.object({
       })
     )
     .max(60, "La receta tiene demasiados insumos."),
+  // Reparto por grupo de adicionales (p. ej. 1 kg entre los gustos elegidos).
+  // quantity null = no reparte. Si no se manda, no se toca.
+  splits: z
+    .array(
+      z.object({
+        groupId: z.string().min(1),
+        quantity: z.number().gt(0, "El reparto tiene que ser mayor a cero.").max(1_000_000).nullable(),
+        unit: z.enum(STOCK_UNITS as [string, ...string[]]).optional(),
+      })
+    )
+    .max(20)
+    .optional(),
 });
 
 // Reemplaza toda la receta del producto. Una lista vacía la borra. Solo afecta
@@ -99,7 +125,7 @@ export async function PUT(
       { status: 400 }
     );
   }
-  const { lines } = parsed.data;
+  const { lines, splits } = parsed.data;
 
   const product = await prisma.product.findFirst({
     where: { id: params.productId, tenantId },
@@ -127,7 +153,13 @@ export async function PUT(
   }
   const byId = new Map(items.map((i) => [i.id, i]));
 
-  const data = [];
+  const data: {
+    tenantId: string;
+    productId: string;
+    itemId: string;
+    quantity: ReturnType<typeof toBase>;
+    appliesTo: RecipeScope;
+  }[] = [];
   for (const l of lines) {
     const item = byId.get(l.itemId)!;
     const unit = (l.unit as StockUnit | undefined) ?? item.unit;
@@ -153,10 +185,44 @@ export async function PUT(
     });
   }
 
-  await prisma.$transaction([
-    prisma.recipeLine.deleteMany({ where: { productId: product.id } }),
-    prisma.recipeLine.createMany({ data }),
-  ]);
+  // Reparto: solo grupos que este producto realmente tiene asignados.
+  const splitData: { groupId: string; quantity: ReturnType<typeof toBase> | null; unit: StockUnit | null }[] = [];
+  if (splits && splits.length) {
+    const assigned = await prisma.productModifierGroup.findMany({
+      where: { productId: product.id },
+      select: { groupId: true },
+    });
+    const ok = new Set(assigned.map((a) => a.groupId));
+    for (const sp of splits) {
+      if (!ok.has(sp.groupId)) {
+        return NextResponse.json(
+          { error: "Uno de los grupos del reparto no está asignado a este producto." },
+          { status: 400 }
+        );
+      }
+      if (sp.quantity === null) {
+        splitData.push({ groupId: sp.groupId, quantity: null, unit: null });
+      } else {
+        const unit = (sp.unit as StockUnit | undefined) ?? "UNIT";
+        const base = toBase(sp.quantity, unit);
+        if (base.lte(0)) {
+          return NextResponse.json({ error: "El reparto es demasiado chico." }, { status: 400 });
+        }
+        splitData.push({ groupId: sp.groupId, quantity: base, unit });
+      }
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.recipeLine.deleteMany({ where: { productId: product.id } });
+    if (data.length) await tx.recipeLine.createMany({ data });
+    for (const sp of splitData) {
+      await tx.productModifierGroup.update({
+        where: { productId_groupId: { productId: product.id, groupId: sp.groupId } },
+        data: { splitQuantity: sp.quantity, splitUnit: sp.unit },
+      });
+    }
+  });
 
   return NextResponse.json(await loadRecipe(tenantId, product.id));
 }
