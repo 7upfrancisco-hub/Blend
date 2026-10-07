@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { downscaleImage, uploadImage } from "@/lib/image";
+import QrInstalar from "./qr-instalar";
 
 interface Settings {
+  tenantSlug: string | null;
   storeName: string;
   storePhone: string | null;
   storeAddress: string | null;
@@ -33,6 +35,7 @@ export default function ConfiguracionClient() {
   const [closedTitle, setClosedTitle] = useState("");
   const [closedMessage, setClosedMessage] = useState("");
   const [closedImageUrl, setClosedImageUrl] = useState("");
+  const [tenantSlug, setTenantSlug] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +45,7 @@ export default function ConfiguracionClient() {
   useEffect(() => {
     apiFetch<Settings>("/api/admin/settings")
       .then((settings) => {
+        setTenantSlug(settings.tenantSlug);
         setStoreName(settings.storeName);
         setStorePhone(settings.storePhone ?? "");
         setStoreAddress(settings.storeAddress ?? "");
@@ -355,6 +359,8 @@ export default function ConfiguracionClient() {
           {saving ? "Guardando..." : "Guardar cambios"}
         </button>
       </form>
+
+      {tenantSlug && <QrInstalar tenantSlug={tenantSlug} storeName={storeName} />}
     </div>
   );
 }
