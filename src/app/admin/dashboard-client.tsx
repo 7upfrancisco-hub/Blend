@@ -149,6 +149,7 @@ export default function DashboardClient() {
             {settings?.storeName ?? "Panel"}
           </h2>
           <p className="text-sm capitalize text-neutral-500">{today}</p>
+          {showBilling && <BillingLine billing={billing} />}
         </div>
         <Link
           href="/comanda"
@@ -216,70 +217,39 @@ export default function DashboardClient() {
     </div>
   );
 
-  if (!showBilling) return main;
-
-  // Columna izquierda con "Mis facturas" (referencia visual que pasó el
-  // usuario); en celular queda arriba de todo.
-  return (
-    <div className="grid gap-6 lg:grid-cols-[13rem_1fr]">
-      <BillingCard billing={billing} />
-      {main}
-    </div>
-  );
+  return main;
 }
 
-function BillingCard({ billing }: { billing: MyBillingDTO }) {
+// Estado de "Mis facturas" en una línea chica y gris bajo la fecha: está a mano
+// pero no le quita ancho ni protagonismo al resto del Dashboard. Solo cuando hay
+// saldo para pagar el monto se destaca en el color de marca.
+function BillingLine({ billing }: { billing: MyBillingDTO }) {
   const owes = billing.balanceDue > 0;
   const state = billingState(billing.billingStartsAt);
   const inTrial = state.kind === "trial" && !owes;
   return (
-    <aside className="flex flex-col items-center gap-3 self-start rounded-2xl border border-neutral-200 bg-white p-5 text-center shadow-sm">
-      <p className="text-sm font-semibold text-navy-900">Mis facturas</p>
-      {inTrial ? (
-        <div>
-          <p className="text-lg font-bold text-sky-700">Prueba gratuita</p>
-          <p className="text-xs text-neutral-500">hasta el {fmtDay(state.until)}</p>
-        </div>
+    <Link
+      href="/admin/facturacion"
+      className="mt-0.5 inline-block text-xs text-neutral-400 transition hover:text-neutral-700"
+    >
+      Facturas ·{" "}
+      {owes ? (
+        <span className="font-semibold text-brand-700">
+          Saldo a pagar {formatCurrency(billing.balanceDue)}
+        </span>
+      ) : inTrial ? (
+        <>Prueba gratuita hasta el {fmtDay(state.until)}</>
       ) : (
-        <div>
-          <p
-            className={
-              "text-2xl font-bold " + (owes ? "text-brand-700" : "text-neutral-900")
-            }
-          >
-            {formatCurrency(billing.balanceDue)}
-          </p>
-          <p className="text-xs text-neutral-400">
-            {owes ? "Saldo a pagar" : "Estás al día"}
-          </p>
-        </div>
-      )}
-      <Link
-        href="/admin/facturacion"
-        className="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 transition hover:bg-neutral-50"
-      >
-        Ver facturas
-      </Link>
-      {billing.current && (
-        <div className="w-full border-t border-neutral-100 pt-3">
-          <p className="text-xs text-neutral-400">Tu plan este mes</p>
-          <p className="text-sm font-bold text-navy-900">{billing.current.planName}</p>
-          <p className="text-xs text-neutral-500">
-            {billing.current.orderCount} pedidos · {formatCurrency(billing.current.total)}
-          </p>
-        </div>
+        <>Estás al día</>
       )}
       {billing.nextInvoiceAt && (
-        <div>
-          <p className="text-lg font-bold text-neutral-900">
-            {fmtDay(billing.nextInvoiceAt)}
-          </p>
-          <p className="text-xs text-neutral-400">
-            {inTrial ? "Primera factura" : "Próxima factura"}
-          </p>
-        </div>
-      )}
-    </aside>
+        <>
+          {" "}
+          · {inTrial ? "Primera factura" : "Próxima factura"} {fmtDay(billing.nextInvoiceAt)}
+        </>
+      )}{" "}
+      ›
+    </Link>
   );
 }
 
