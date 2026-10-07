@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyOrderConfirmed } from "@/lib/notifications/whatsapp";
 import { notifyOrderReady } from "@/lib/push";
 import { orderInclude } from "@/lib/orders";
+import { canTransition, transitionError } from "@/lib/order-status";
 import { requireTenantId } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,10 @@ const patchOrderSchema = z
     }
   );
 
+// El estado del pedido cambió entre que se leyó y se quiso actualizar (otra
+// persona lo aceptó, lo canceló, etc.).
+class OrderChangedError extends Error {}
+
 export async function PATCH(
   request: Request,
   { params }: { params: { id: string } }
@@ -71,6 +76,16 @@ export async function PATCH(
     return NextResponse.json(
       { error: "El pedido no existe." },
       { status: 404 }
+    );
+  }
+
+  // Cambio de estado real (repetir el mismo estado es un no-op, no un error:
+  // evita fallar por un doble clic o por dos personas aceptando a la vez).
+  const statusChange = status && status !== existing.status ? status : undefined;
+  if (statusChange && !canTransition(existing.status, statusChange)) {
+    return NextResponse.json(
+      { error: transitionError(existing.status, statusChange) },
+      { status: 409 }
     );
   }
 
@@ -105,21 +120,30 @@ export async function PATCH(
 
   try {
     const order = await prisma.$transaction(async (tx) => {
-      if (
-        status ||
-        driverId !== undefined ||
-        extraDelayMinutes !== undefined
-      ) {
-        await tx.order.update({
-          where: { id: params.id },
-          data: {
-            ...(status ? { status } : {}),
-            ...(driverId !== undefined ? { driverId } : {}),
-            ...(extraDelayMinutes !== undefined ? { extraDelayMinutes } : {}),
-            // El motivo solo se guarda junto con la cancelación.
-            ...(status === "CANCELLED" ? { cancelReason } : {}),
+      const data = {
+        ...(statusChange ? { status: statusChange } : {}),
+        ...(driverId !== undefined ? { driverId } : {}),
+        ...(extraDelayMinutes !== undefined ? { extraDelayMinutes } : {}),
+        // El motivo solo se guarda junto con la cancelación.
+        ...(statusChange === "CANCELLED" ? { cancelReason } : {}),
+      };
+      if (Object.keys(data).length > 0) {
+        // Si cambia el estado, el UPDATE exige que siga en el estado leído: así
+        // dos cambios simultáneos no se pisan.
+        const res = await tx.order.updateMany({
+          where: {
+            id: params.id,
+            tenantId,
+            ...(statusChange ? { status: existing.status } : {}),
           },
+          data,
         });
+        if (res.count === 0) throw new OrderChangedError();
+      }
+      // Un pedido cancelado no consumió el cupón: se libera para que el cliente
+      // pueda volver a usarlo y no se descuente del tope del cupón.
+      if (statusChange === "CANCELLED") {
+        await tx.couponRedemption.deleteMany({ where: { orderId: params.id } });
       }
       if (markPaid) {
         await tx.payment.update({
@@ -140,7 +164,7 @@ export async function PATCH(
     // ida y vuelta a la API de WhatsApp — Vercel mantiene la función viva
     // hasta que esta promesa termina aunque la respuesta ya haya salido, así
     // que el envío no se pierde (a diferencia de un fire-and-forget común).
-    if (status === "CONFIRMED" && existing.status !== "CONFIRMED") {
+    if (statusChange === "CONFIRMED") {
       waitUntil(
         (async () => {
           const tenant = await prisma.tenant.findUnique({
@@ -166,7 +190,7 @@ export async function PATCH(
     // del usuario). Mismo criterio que WhatsApp arriba: `waitUntil` en vez de
     // `await` para no bloquear la respuesta con el envío a los servicios de
     // push de Apple/Google.
-    if (status === "READY" && existing.status !== "READY") {
+    if (statusChange === "READY") {
       waitUntil(
         notifyOrderReady(order.id, order.orderType, tenantId).catch((err) => {
           console.error("Push: aviso de 'listo' falló:", err);
@@ -176,6 +200,12 @@ export async function PATCH(
 
     return NextResponse.json(order);
   } catch (err) {
+    if (err instanceof OrderChangedError) {
+      return NextResponse.json(
+        { error: "El pedido cambió mientras lo modificabas. Se actualiza la pantalla." },
+        { status: 409 }
+      );
+    }
     if (
       err instanceof Prisma.PrismaClientKnownRequestError &&
       err.code === "P2025"

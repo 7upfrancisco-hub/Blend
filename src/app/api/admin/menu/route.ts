@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { flattenProductGroups } from "@/lib/modifier-limits";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
 
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
         const { modifierGroups, ...rest } = product;
         return {
           ...rest,
-          modifierGroups: modifierGroups.map((pmg) => pmg.group),
+          modifierGroups: flattenProductGroups(modifierGroups),
         };
       }),
     }));

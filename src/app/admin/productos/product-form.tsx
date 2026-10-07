@@ -68,6 +68,20 @@ export default function ProductForm({
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>(
     initial?.modifierGroups.map((g) => g.id) ?? []
   );
+  // Mínimo/máximo propios de este producto por grupo, como texto de los
+  // casilleros ("" = usar el del grupo).
+  const [limits, setLimits] = useState<Record<string, { min: string; max: string }>>(
+    () =>
+      Object.fromEntries(
+        (initial?.modifierGroups ?? []).map((g) => [
+          g.id,
+          {
+            min: g.minOverride != null ? String(g.minOverride) : "",
+            max: g.maxOverride != null ? String(g.maxOverride) : "",
+          },
+        ])
+      )
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -104,6 +118,15 @@ export default function ProductForm({
     );
   }
 
+  function setLimit(groupId: string, field: "min" | "max", value: string) {
+    // Solo dígitos: el casillero vacío significa "usar el del grupo".
+    const clean = value.replace(/\D/g, "").slice(0, 2);
+    setLimits((prev) => ({
+      ...prev,
+      [groupId]: { min: prev[groupId]?.min ?? "", max: prev[groupId]?.max ?? "", [field]: clean },
+    }));
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const numericPrice = Number(price);
@@ -123,6 +146,14 @@ export default function ProductForm({
         availableDelivery,
         availablePickup,
         modifierGroupIds: selectedGroupIds,
+        modifierLimits: selectedGroupIds.map((groupId) => {
+          const l = limits[groupId];
+          return {
+            groupId,
+            min: l?.min ? Number(l.min) : l?.min === "0" ? 0 : null,
+            max: l?.max ? Number(l.max) : l?.max === "0" ? 0 : null,
+          };
+        }),
       };
       if (initial) {
         await apiFetch(`/api/admin/products/${initial.id}`, {
@@ -321,20 +352,59 @@ export default function ProductForm({
           <p className="mb-2 text-sm font-medium text-neutral-700">
             Adicionales asignados
           </p>
-          <div className="flex flex-wrap gap-4">
-            {modifierGroups.map((group) => (
-              <label
-                key={group.id}
-                className="flex items-center gap-2 text-sm text-neutral-700"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedGroupIds.includes(group.id)}
-                  onChange={() => toggleGroup(group.id)}
-                />
-                {group.name}
-              </label>
-            ))}
+          <div className="space-y-2">
+            {modifierGroups.map((group) => {
+              const selected = selectedGroupIds.includes(group.id);
+              const l = limits[group.id];
+              return (
+                <div
+                  key={group.id}
+                  className="rounded-lg border border-neutral-200 px-3 py-2"
+                >
+                  <label className="flex items-center gap-2 text-sm text-neutral-700">
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleGroup(group.id)}
+                    />
+                    <span className="font-medium">{group.name}</span>
+                    <span className="text-xs text-neutral-400">
+                      (el grupo pide de {group.min} a {group.max})
+                    </span>
+                  </label>
+                  {selected && (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 pl-6 text-sm text-neutral-600">
+                      <span className="text-xs text-neutral-500">
+                        Cantidad a elegir en este producto:
+                      </span>
+                      <label className="flex items-center gap-1.5">
+                        Mínimo
+                        <input
+                          inputMode="numeric"
+                          value={l?.min ?? ""}
+                          onChange={(e) => setLimit(group.id, "min", e.target.value)}
+                          placeholder={String(group.min)}
+                          className="w-14 rounded-md border border-neutral-300 px-2 py-1 text-center focus:border-brand-500 focus:outline-none"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        Máximo
+                        <input
+                          inputMode="numeric"
+                          value={l?.max ?? ""}
+                          onChange={(e) => setLimit(group.id, "max", e.target.value)}
+                          placeholder={String(group.max)}
+                          className="w-14 rounded-md border border-neutral-300 px-2 py-1 text-center focus:border-brand-500 focus:outline-none"
+                        />
+                      </label>
+                      <span className="text-xs text-neutral-400">
+                        Vacío = usa lo del grupo
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

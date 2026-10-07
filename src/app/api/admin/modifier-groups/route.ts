@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
+import { modifierGroupError } from "@/lib/modifier-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,14 @@ export async function POST(request: Request) {
     );
   }
   const body = parsed.data;
+
+  const rule = modifierGroupError({
+    min: body.min,
+    max: body.max,
+    active: body.active,
+    activeOptions: body.options.filter((o) => o.active).length,
+  });
+  if (rule) return NextResponse.json({ error: rule }, { status: 400 });
 
   const group = await prisma.modifierGroup.create({
     data: {

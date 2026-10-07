@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isForeignKeyViolation, prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
+import { modifierLimitsSchema, productLimitsError } from "@/lib/modifier-limits";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,9 @@ const updateProductSchema = z.object({
   availableDelivery: z.boolean().optional(),
   availablePickup: z.boolean().optional(),
   modifierGroupIds: z.array(z.string()).optional(),
+  // Mínimo/máximo propios de este producto por grupo (null = el del grupo).
+  // Si no se manda, se conservan los que ya tenía.
+  modifierLimits: modifierLimitsSchema,
 });
 
 export async function PATCH(
@@ -76,11 +80,28 @@ export async function PATCH(
   }
 
   let groupIds: string[] | undefined;
+  // Límites propios que quedan por grupo: los que manda el formulario o, si no
+  // manda ninguno, los que el producto ya tenía.
+  const limitFor = new Map<string, { min: number | null; max: number | null }>();
   if (body.modifierGroupIds) {
     groupIds = [...new Set(body.modifierGroupIds)];
+    if (body.modifierLimits) {
+      for (const l of body.modifierLimits) {
+        limitFor.set(l.groupId, { min: l.min ?? null, max: l.max ?? null });
+      }
+    } else {
+      const current = await prisma.productModifierGroup.findMany({
+        where: { productId: params.id },
+        select: { groupId: true, minOverride: true, maxOverride: true },
+      });
+      for (const c of current) {
+        limitFor.set(c.groupId, { min: c.minOverride, max: c.maxOverride });
+      }
+    }
     if (groupIds.length > 0) {
       const groups = await prisma.modifierGroup.findMany({
         where: { id: { in: groupIds }, active: true, tenantId },
+        include: { options: true },
       });
       if (groups.length !== groupIds.length) {
         return NextResponse.json(
@@ -88,10 +109,17 @@ export async function PATCH(
           { status: 400 }
         );
       }
+      const limitsError = productLimitsError(
+        groups,
+        groupIds.map((groupId) => ({ groupId, ...limitFor.get(groupId) }))
+      );
+      if (limitsError) {
+        return NextResponse.json({ error: limitsError }, { status: 400 });
+      }
     }
   }
 
-  const { modifierGroupIds: _ignored, ...scalars } = body;
+  const { modifierGroupIds: _ignored, modifierLimits: _ignoredLimits, ...scalars } = body;
 
   const product = await prisma.$transaction(async (tx) => {
     const updated = await tx.product.update({
@@ -108,6 +136,8 @@ export async function PATCH(
           productId: params.id,
           groupId,
           order: index,
+          minOverride: limitFor.get(groupId)?.min ?? null,
+          maxOverride: limitFor.get(groupId)?.max ?? null,
         })),
       });
     }

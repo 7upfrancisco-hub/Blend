@@ -226,6 +226,11 @@ model ProductModifierGroup {
   group     ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   groupId   String
   order     Int           @default(0)
+  // Mínimo y máximo PROPIOS de este producto para el grupo. null = usa los del
+  // grupo (ModifierGroup.min / max). Sirve para que un mismo grupo ("Gustos")
+  // admita cantidades distintas según el producto (1/4 kg: hasta 3; 1 kg: hasta 4).
+  minOverride Int?
+  maxOverride Int?
 
   @@id([productId, groupId])
 }

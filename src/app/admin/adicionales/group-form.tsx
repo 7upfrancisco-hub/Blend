@@ -161,6 +161,11 @@ export default function GroupForm({ initial, onSaved, onCancel }: Props) {
           Activo
         </label>
       </div>
+      <p className="-mt-2 text-xs text-neutral-500">
+        El mínimo y el máximo son los valores por defecto del grupo. Si un producto
+        necesita otros (por ejemplo, 1 kg de helado hasta 4 gustos y 1/4 hasta 3),
+        se cambian en la ficha de ese producto, en &quot;Adicionales asignados&quot;.
+      </p>
 
       <div>
         <p className="mb-2 text-sm font-medium text-neutral-700">Opciones</p>

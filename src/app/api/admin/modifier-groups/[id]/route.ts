@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
+import { modifierGroupError } from "@/lib/modifier-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,17 @@ export async function PATCH(
 
   const existing = await prisma.modifierGroup.findFirst({
     where: { id: params.id, tenantId },
-    include: { options: true },
+    include: {
+      options: true,
+      // Límites propios que cada producto tiene sobre este grupo.
+      products: {
+        select: {
+          minOverride: true,
+          maxOverride: true,
+          product: { select: { name: true } },
+        },
+      },
+    },
   });
   if (!existing) {
     return NextResponse.json(
@@ -65,6 +76,35 @@ export async function PATCH(
       { error: "Alguna opción no pertenece a este grupo. Refrescá la pantalla y probá de nuevo." },
       { status: 400 }
     );
+  }
+
+  // Se valida el grupo como quedaría DESPUÉS del cambio (con los valores que no
+  // se mandan tomados del grupo actual): por ejemplo subir solo el mínimo, o
+  // desactivar una opción, no puede dejar un grupo imposible de cumplir.
+  const rule = modifierGroupError({
+    min: scalars.min ?? existing.min,
+    max: scalars.max ?? existing.max,
+    active: scalars.active ?? existing.active,
+    activeOptions: (options ?? existing.options).filter((o) => o.active).length,
+  });
+  if (rule) return NextResponse.json({ error: rule }, { status: 400 });
+
+  // Cada producto que usa el grupo puede tener sus propios mínimo y máximo: el
+  // cambio tampoco puede dejar a ninguno de esos productos imposible de pedir
+  // (por ejemplo, desactivar un gusto cuando un producto exige 3).
+  for (const link of existing.products) {
+    const productRule = modifierGroupError({
+      min: link.minOverride ?? scalars.min ?? existing.min,
+      max: link.maxOverride ?? scalars.max ?? existing.max,
+      active: scalars.active ?? existing.active,
+      activeOptions: (options ?? existing.options).filter((o) => o.active).length,
+    });
+    if (productRule) {
+      return NextResponse.json(
+        { error: `En el producto "${link.product.name}": ${productRule}` },
+        { status: 400 }
+      );
+    }
   }
 
   const group = await prisma.$transaction(async (tx) => {

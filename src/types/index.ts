@@ -59,8 +59,14 @@ export interface ModifierGroupDTO {
   id: string;
   name: string;
   type: ModifierType;
+  // Dentro de un producto, min y max son los EFECTIVOS de ese producto (los
+  // propios si los tiene, si no los del grupo).
   min: number;
   max: number;
+  // Solo en los grupos que vienen de un producto: los valores propios de ese
+  // producto (null = usa los del grupo). Los lee el formulario del producto.
+  minOverride?: number | null;
+  maxOverride?: number | null;
   active: boolean;
   options: ModifierOptionDTO[];
 }

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { effectiveMax, effectiveMin } from "@/lib/modifier-limits";
 import { nextOrderNumber } from "@/lib/order-number";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -165,11 +166,15 @@ export async function resolveItems(
       const count = pmg.group.options.filter(
         (o) => o.active && selectedIds.has(o.id)
       ).length;
-      if (count < pmg.group.min || count > pmg.group.max) {
+      // Mínimo y máximo de ESTE producto (puede tener los suyos, distintos de
+      // los del grupo).
+      const min = effectiveMin(pmg);
+      const max = effectiveMax(pmg);
+      if (count < min || count > max) {
         return {
           ok: false,
           status: 400,
-          error: `Selección inválida para "${pmg.group.name}" en ${product.name} (mínimo ${pmg.group.min}, máximo ${pmg.group.max}).`,
+          error: `Selección inválida para "${pmg.group.name}" en ${product.name} (mínimo ${min}, máximo ${max}).`,
         };
       }
     }

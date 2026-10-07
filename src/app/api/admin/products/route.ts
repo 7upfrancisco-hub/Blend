@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { flattenProductGroups, modifierLimitsSchema, productLimitsError } from "@/lib/modifier-limits";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
     const { modifierGroups, ...rest } = product;
     return {
       ...rest,
-      modifierGroups: modifierGroups.map((pmg) => pmg.group),
+      modifierGroups: flattenProductGroups(modifierGroups),
     };
   });
 
@@ -52,6 +53,8 @@ const productSchema = z
     availableDelivery: z.boolean().default(true),
     availablePickup: z.boolean().default(true),
     modifierGroupIds: z.array(z.string()).default([]),
+    // Mínimo/máximo propios de este producto por grupo (null = el del grupo).
+    modifierLimits: modifierLimitsSchema,
   })
   .refine(
     (data) =>
@@ -94,6 +97,7 @@ export async function POST(request: Request) {
   if (groupIds.length > 0) {
     const groups = await prisma.modifierGroup.findMany({
       where: { id: { in: groupIds }, active: true, tenantId },
+      include: { options: true },
     });
     if (groups.length !== groupIds.length) {
       return NextResponse.json(
@@ -101,7 +105,12 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    const limitsError = productLimitsError(groups, body.modifierLimits);
+    if (limitsError) {
+      return NextResponse.json({ error: limitsError }, { status: 400 });
+    }
   }
+  const limitFor = new Map((body.modifierLimits ?? []).map((l) => [l.groupId, l]));
 
   const product = await prisma.product.create({
     data: {
@@ -120,6 +129,8 @@ export async function POST(request: Request) {
         create: groupIds.map((groupId, index) => ({
           groupId,
           order: index,
+          minOverride: limitFor.get(groupId)?.min ?? null,
+          maxOverride: limitFor.get(groupId)?.max ?? null,
         })),
       },
     },
