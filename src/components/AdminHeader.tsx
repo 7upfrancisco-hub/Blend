@@ -12,17 +12,27 @@ import HeaderInbox from "@/components/HeaderInbox";
 // del local (tenant) que se ve en el storefront del cliente, ej. "Rowlys".
 // Paleta Blend: el wordmark usa navy (color estructural/texto de marca); el
 // rojo (`brand-*`) queda reservado para botones, nav activo y links.
+// `wide` lo usa la comanda: su contenido es max-w-7xl y lleva más controles, así
+// que el header toma el mismo ancho (si no, se parte en dos renglones y el logo
+// queda desalineado con el resto de la pantalla).
 export default function AdminHeader({
   subtitle,
   extras,
+  wide,
 }: {
   subtitle?: React.ReactNode;
   extras?: React.ReactNode;
+  wide?: boolean;
 }) {
   return (
     <header className="border-b border-neutral-200 bg-white">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-        <div className="flex items-baseline gap-2">
+      <div
+        className={
+          "mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 " +
+          (wide ? "max-w-7xl" : "max-w-5xl")
+        }
+      >
+        <div className="flex items-baseline gap-2 whitespace-nowrap">
           <Link
             href="/admin"
             aria-label="Blend — ir al panel"
@@ -31,7 +41,7 @@ export default function AdminHeader({
           </Link>
           {subtitle}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-4 text-sm">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap text-sm">
           {extras}
           <HeaderInbox />
           <div className="flex items-center gap-1">

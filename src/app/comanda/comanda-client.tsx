@@ -780,6 +780,7 @@ export default function ComandaClient() {
         </div>
       )}
       <AdminHeader
+        wide
         subtitle={
           <span className="text-sm text-neutral-500">
             Comanda ·{" "}
