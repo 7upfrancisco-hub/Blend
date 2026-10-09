@@ -8,6 +8,7 @@ import { notifyOrderReady } from "@/lib/push";
 import { orderInclude } from "@/lib/orders";
 import { canTransition, transitionError } from "@/lib/order-status";
 import { applyStockAfterDelivery } from "@/lib/stock-orders";
+import { applyLoyaltyAfterDelivery, releaseOrderReward } from "@/lib/loyalty";
 import { requireTenantId } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -146,6 +147,8 @@ export async function PATCH(
       // pueda volver a usarlo y no se descuente del tope del cupón.
       if (statusChange === "CANCELLED") {
         await tx.couponRedemption.deleteMany({ where: { orderId: params.id } });
+        // Igual con un beneficio de fidelización: vuelve a estar disponible.
+        await releaseOrderReward(tx, params.id, tenantId);
       }
       if (markPaid) {
         await tx.payment.update({
@@ -194,6 +197,9 @@ export async function PATCH(
     // reintenta en la próxima entrega.
     if (statusChange === "DELIVERED") {
       waitUntil(applyStockAfterDelivery(order.id, tenantId));
+      // Fidelización: suma el pedido al progreso del cliente (si el local tiene la
+      // integración). Mismo criterio: aparte, sin frenar la entrega.
+      waitUntil(applyLoyaltyAfterDelivery(order.id, tenantId));
     }
 
     // Push del navegador: SOLO en la transición a "Listo" (a pedido explícito

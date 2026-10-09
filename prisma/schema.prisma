@@ -46,6 +46,8 @@ model Tenant {
   invoices          Invoice[]
   // Integraciones pagas pedidas/activas de este local (Fase 34).
   integrations      TenantIntegration[]
+  // Programas de fidelización del local (Fase 35).
+  loyaltyPrograms   LoyaltyProgram[]
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
   announcements     Announcement[]
   supportMessages   SupportMessage[]
@@ -284,22 +286,29 @@ enum PaymentStatus {
 // (normalizeArPhone). Los datos de contacto también quedan copiados en cada
 // Order (snapshot histórico); acá se guarda la versión "actual" del cliente.
 model Customer {
-  id        String   @id @default(cuid())
+  id                  String               @id @default(cuid())
   // Teléfono normalizado, formato 549XXXXXXXXXX (sin "+"). Clave de dedup
   // por tenant (Fase 26b-3): dos locales distintos pueden tener cada uno
   // "su" cliente con el mismo teléfono sin pisarse.
-  phone     String
-  firstName String
-  lastName  String   @default("")
-  email     String?
-  orders    Order[]
-  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tenantId  String?
+  phone               String
+  firstName           String
+  lastName            String               @default("")
+  email               String?
+  orders              Order[]
+  tenant              Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId            String?
+  // Código único del cliente para Fidelización (Fase 35): junto con el teléfono
+  // le da acceso a "Mis beneficios". Se genera la primera vez que hace falta.
+  loyaltyCode         String?
+  loyaltyProgress     LoyaltyProgress[]
+  loyaltyRewards      LoyaltyReward[]
+  loyaltyTransactions LoyaltyTransaction[]
   // ~ fecha del primer pedido del cliente.
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@unique([tenantId, phone])
+  @@unique([tenantId, loyaltyCode])
   @@index([firstName])
 }
 
@@ -342,6 +351,12 @@ model Order {
   // se devolvieron, cuándo. null = todavía no descontó.
   stockAppliedAt       DateTime?
   stockReversedAt      DateTime?
+  // Fidelización: cuándo se procesó el pedido entregado (suma de progreso, una sola
+  // vez) y, si se anuló, cuándo. null = todavía no se procesó.
+  loyaltyAppliedAt     DateTime?
+  loyaltyReversedAt    DateTime?
+  // Beneficio de fidelización usado en este pedido, si lo hubo.
+  loyaltyReward        LoyaltyReward?
   notes                String?
   // Motivo que el local escribe al cancelar un pedido desde la comanda.
   // Obligatorio en la transición a CANCELLED; interno (no se muestra al cliente).
@@ -819,6 +834,165 @@ model TenantIntegration {
 
   @@unique([tenantId, integrationKey])
   @@index([status])
+}
+
+// --- Fidelización de clientes (Fase 35) --------------------------------------
+//
+// Integración paga ("loyalty"). El local define programas (por cantidad de
+// compras o por monto acumulado); al entregar un pedido se suma progreso al
+// cliente (identificado por teléfono) y al llegar a la meta se emite un beneficio
+// con vencimiento que se canjea en el checkout. Ver src/lib/loyalty.ts.
+
+enum LoyaltyProgramType {
+  // La meta es una cantidad de compras válidas.
+  PURCHASES
+  // La meta es un monto acumulado en compras válidas.
+  AMOUNT
+}
+
+enum LoyaltyRewardType {
+  // Descuento de monto fijo ($).
+  FIXED
+  // Descuento porcentual sobre los productos.
+  PERCENT
+}
+
+enum LoyaltyProgramStatus {
+  ACTIVE
+  // No suma progreso nuevo; los beneficios ya emitidos se pueden usar.
+  PAUSED
+  // Cerrado para siempre (igual que pausado, pero no se reactiva).
+  FINISHED
+}
+
+enum LoyaltyRewardStatus {
+  AVAILABLE
+  USED
+  // Anulado por el local o por la reversión del pedido que lo generó.
+  CANCELLED
+}
+
+model LoyaltyProgram {
+  id          String               @id @default(cuid())
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId    String
+  name        String
+  type        LoyaltyProgramType
+  // Meta: cantidad de compras (PURCHASES) o monto acumulado en $ (AMOUNT).
+  goal        Float
+  // Compra mínima válida: solo los pedidos de este monto o más suman progreso.
+  minPurchase Float                @default(0)
+  rewardType  LoyaltyRewardType
+  // Monto en $ (FIXED) o porcentaje 1-100 (PERCENT).
+  rewardValue Float
+  // Pedido mínimo (en productos) para poder usar el beneficio.
+  minRedeem   Float                @default(0)
+  // Días que dura el beneficio desde que se desbloquea.
+  validDays   Int                  @default(30)
+  // Días de la semana en que se puede usar (0 = domingo ... 6 = sábado, horario
+  // de Argentina). Vacío = todos los días.
+  enabledDays Int[]
+  // Al llegar a la meta, arranca un ciclo nuevo?
+  repeatable  Boolean              @default(true)
+  status      LoyaltyProgramStatus @default(ACTIVE)
+  // Solo suman los pedidos entregados desde este momento (no es retroactivo).
+  startsAt    DateTime             @default(now())
+  progress    LoyaltyProgress[]
+  rewards     LoyaltyReward[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([tenantId, status])
+}
+
+// Avance de un cliente en un programa.
+model LoyaltyProgress {
+  id         String         @id @default(cuid())
+  program    LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId  String
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId String
+  // Avance del ciclo en curso: compras o $, según el tipo de programa.
+  value      Float          @default(0)
+  // Ciclo en curso (1, 2, 3...). El historial de los anteriores queda en LoyaltyTransaction.
+  cycle      Int            @default(1)
+  // Programa NO repetible cuya meta ya se alcanzó: no suma más.
+  completed  Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([programId, customerId])
+  @@index([customerId])
+}
+
+// Beneficio emitido a un cliente. Guarda un snapshot de las condiciones del
+// programa: si después se edita el programa, los beneficios ya emitidos no cambian.
+model LoyaltyReward {
+  id             String              @id @default(cuid())
+  program        LoyaltyProgram      @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId      String
+  customer       Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId     String
+  programName    String
+  rewardType     LoyaltyRewardType
+  rewardValue    Float
+  minRedeem      Float               @default(0)
+  enabledDays    Int[]
+  issuedAt       DateTime            @default(now())
+  expiresAt      DateTime
+  // Vencido = disponible y pasada la fecha: se calcula al leer, no hay tarea
+  // que lo marque.
+  status         LoyaltyRewardStatus @default(AVAILABLE)
+  // Pedido que lo generó (para poder revertirlo).
+  earnedOrderId  String?
+  // Pedido que lo usó, cuándo, cuánto descontó y cuánto vendió ese pedido.
+  usedOrder      Order?              @relation(fields: [usedOrderId], references: [id], onDelete: SetNull)
+  usedOrderId    String?             @unique
+  usedAt         DateTime?
+  discountAmount Float?
+  saleAmount     Float?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime            @default(now())
+
+  @@index([customerId, status])
+  @@index([programId, status])
+}
+
+enum LoyaltyTransactionType {
+  // Suma de progreso por un pedido.
+  EARN
+  // Resta de progreso al anular un pedido.
+  REVERSAL
+  // Beneficio emitido al llegar a la meta.
+  ISSUE
+  // Beneficio usado en un pedido.
+  REDEEM
+  // Beneficio devuelto porque el pedido que lo usó se canceló.
+  RELEASE
+  // Beneficio anulado.
+  CANCEL
+}
+
+// Libro de movimientos: nunca se edita ni se borra. Guarda qué pedido generó
+// cada avance y qué pedido usó cada beneficio (auditoría).
+model LoyaltyTransaction {
+  id         String                 @id @default(cuid())
+  tenantId   String
+  customer   Customer               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId String
+  programId  String?
+  rewardId   String?
+  orderId    String?
+  type       LoyaltyTransactionType
+  // EARN/REVERSAL: compras (1) o $ de progreso. REDEEM/RELEASE: $ descontados.
+  amount     Float                  @default(0)
+  note       String?
+  createdAt  DateTime               @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([orderId])
 }
 
 // Configuración de facturación de Blend (fila única, id "default").
