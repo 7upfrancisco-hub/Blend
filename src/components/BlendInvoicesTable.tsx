@@ -243,6 +243,17 @@ export default function BlendInvoicesTable({
                   </td>
                   <td className="px-3 py-2 font-semibold text-neutral-900">
                     {formatCurrency(inv.total)}
+                    {inv.lines.length > 0 && (
+                      <span className="block text-xs font-normal text-neutral-400">
+                        Plan {formatCurrency(inv.planAmount)}
+                        {inv.lines.map((l, i) => (
+                          <span key={i} className="block">
+                            + {l.description.replace(/ - integración$/, "")}{" "}
+                            {formatCurrency(l.amount)}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     <InvoiceStatusBadge inv={inv} />

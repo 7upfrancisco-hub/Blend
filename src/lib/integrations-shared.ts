@@ -1,0 +1,107 @@
+import { periodLabel } from "@/lib/billing-shared";
+
+// Tipos y textos de las integraciones pagas (Fase 34) que usan los dos paneles —
+// el de super-admin y el del local. Sin imports de server: se usa desde el cliente.
+
+// Cada integración está atada a código: la `key` identifica la función que se
+// enciende. El nombre, la descripción y el precio los edita el super-admin; acá
+// quedan los valores con los que arranca el catálogo.
+export const INTEGRATION_DEFAULTS = {
+  loyalty: {
+    name: "Fidelización de clientes",
+    description:
+      "Programas de compras o de monto acumulado que premian a tus clientes con descuentos, de forma automática. Cada cliente ve su progreso y usa el beneficio desde la carta.",
+  },
+} as const;
+
+export type IntegrationKey = keyof typeof INTEGRATION_DEFAULTS;
+
+export const INTEGRATION_KEYS = Object.keys(INTEGRATION_DEFAULTS) as IntegrationKey[];
+
+export function isIntegrationKey(key: string): key is IntegrationKey {
+  return (INTEGRATION_KEYS as string[]).includes(key);
+}
+
+export type IntegrationStatus = "REQUESTED" | "ACTIVE" | "INACTIVE";
+
+// Un ítem del catálogo, tal como lo edita el super-admin.
+export interface CatalogItemDTO {
+  key: IntegrationKey;
+  name: string;
+  description: string;
+  price: number;
+  visible: boolean;
+}
+
+// Estado de una integración en un local. NONE = nunca la pidió.
+export type TenantIntegrationStatus = IntegrationStatus | "NONE";
+
+// Una integración vista desde el super-admin, en la ficha de un local.
+export interface TenantIntegrationDTO extends CatalogItemDTO {
+  status: TenantIntegrationStatus;
+  requestedAt: string | null;
+  activeFrom: string | null;
+  activeUntil: string | null;
+  // Primer mes que se cobra (ISO, día 1 00:00 de Argentina) y precio propio.
+  billingStartsAt: string | null;
+  priceOverride: number | null;
+  // Precio que se le cobra a este local (el propio, o el del catálogo).
+  price: number;
+  catalogPrice: number;
+}
+
+// Una integración vista desde el panel del local.
+export interface MyIntegrationDTO {
+  key: IntegrationKey;
+  name: string;
+  description: string;
+  price: number;
+  status: TenantIntegrationStatus;
+  requestedAt: string | null;
+  activeFrom: string | null;
+  // Estado de cobro cuando está activa: en prueba gratuita (hasta el día
+  // anterior a `billingStartsAt`) o facturando desde ese mes.
+  billingStartsAt: string | null;
+  inTrial: boolean;
+}
+
+export interface MyIntegrationsDTO {
+  // El local tiene facturación con Blend (si no, la integración no se factura).
+  billingActive: boolean;
+  items: MyIntegrationDTO[];
+}
+
+// Solicitud pendiente, para el super-admin.
+export interface IntegrationRequestDTO {
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  key: IntegrationKey;
+  name: string;
+  requestedAt: string | null;
+}
+
+export const INTEGRATION_STATUS_LABELS: Record<TenantIntegrationStatus, string> = {
+  NONE: "No contratada",
+  REQUESTED: "Solicitada",
+  ACTIVE: "Activa",
+  INACTIVE: "Dada de baja",
+};
+
+// --- Fechas de cobro en texto (horario de Argentina) --------------------------
+
+function arMonth(iso: string): string {
+  return new Date(iso)
+    .toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" })
+    .slice(0, 7);
+}
+
+// "2026-11-01T03:00:00Z" -> "Noviembre 2026" (el mes desde el que se cobra).
+export function billingFromLabel(billingStartsAt: string): string {
+  return periodLabel(arMonth(billingStartsAt));
+}
+
+// Último mes gratis de una prueba: el anterior al primero que se cobra.
+export function trialUntilLabel(billingStartsAt: string): string {
+  return periodLabel(arMonth(new Date(new Date(billingStartsAt).getTime() - 1).toISOString()));
+}

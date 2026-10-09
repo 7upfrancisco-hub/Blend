@@ -4,6 +4,7 @@ import {
   addMonths,
   computeCharge,
   ensureInvoices,
+  invoiceInclude,
   periodOf,
   serializeInvoice,
 } from "@/lib/billing";
@@ -20,7 +21,7 @@ export async function GET() {
   const [invoices, billedTenants] = await Promise.all([
     prisma.invoice.findMany({
       orderBy: [{ period: "desc" }, { number: "desc" }],
-      include: { tenant: { select: { name: true, slug: true } } },
+      include: invoiceInclude,
     }),
     prisma.tenant.findMany({
       where: { billingStartsAt: { not: null } },

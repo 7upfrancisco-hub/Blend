@@ -108,6 +108,8 @@ export default function FacturacionClient() {
               {data.current && (
                 <p className="mt-0.5 text-xs text-neutral-400">
                   {data.current.orderCount} pedidos · plan {data.current.planName}
+                  {data.current.lines.length > 0 &&
+                    ` + ${data.current.lines.length === 1 ? "1 integración" : `${data.current.lines.length} integraciones`}`}
                 </p>
               )}
             </div>
@@ -191,6 +193,17 @@ export default function FacturacionClient() {
                         <td className="px-4 py-3 text-neutral-600">{inv.orderCount}</td>
                         <td className="px-4 py-3 font-semibold text-neutral-900">
                           {formatCurrency(inv.total)}
+                          {inv.lines.length > 0 && (
+                            <span className="block text-xs font-normal text-neutral-400">
+                              Plan {formatCurrency(inv.planAmount)}
+                              {inv.lines.map((l, i) => (
+                                <span key={i} className="block">
+                                  + {l.description.replace(/ - integración$/, "")}{" "}
+                                  {formatCurrency(l.amount)}
+                                </span>
+                              ))}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           {inv.status === "PAID" ? (

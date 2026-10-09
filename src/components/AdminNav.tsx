@@ -32,6 +32,11 @@ const CONFIG_LINKS = [
     desc: "Color de marca y tipografía de la carta",
   },
   {
+    href: "/admin/integraciones",
+    label: "Integraciones",
+    desc: "Funciones extra que se suman a tu factura",
+  },
+  {
     href: "/admin/facturacion",
     label: "Mis facturas",
     desc: "Tu plan de Blend, facturas y pagos",

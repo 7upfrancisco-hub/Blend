@@ -84,6 +84,11 @@ const GROUPS = [
         label: "Descuentos",
         desc: "Directo, 2x1/Combo, medio de pago o envío gratis",
       },
+      {
+        href: "/admin/integraciones",
+        label: "Integraciones",
+        desc: "Funciones extra para tu local",
+      },
     ],
   },
 ];

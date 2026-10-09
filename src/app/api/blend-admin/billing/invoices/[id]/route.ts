@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { computeCharge, serializeInvoice } from "@/lib/billing";
+import { computeCharge, invoiceInclude, serializeInvoice } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ const patchSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("recalculate") }),
 ]);
 
-const include = { tenant: { select: { name: true, slug: true } } } as const;
+const include = invoiceInclude;
 
 export async function PATCH(
   request: Request,
@@ -77,6 +77,7 @@ export async function PATCH(
         { status: 409 }
       );
     }
+    // Las líneas de integraciones se vuelven a calcular junto con el plan.
     updated = await prisma.invoice.update({
       where: { id: invoice.id },
       data: {
@@ -84,6 +85,10 @@ export async function PATCH(
         planName: charge.planName,
         planMaxOrders: charge.planMaxOrders,
         total: charge.total,
+        lines: {
+          deleteMany: {},
+          create: charge.lines.map((l) => ({ ...l, kind: "INTEGRATION" })),
+        },
       },
       include,
     });

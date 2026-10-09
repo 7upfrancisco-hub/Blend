@@ -3,10 +3,12 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-// Badge del header del super-admin: mensajes de locales sin leer.
+// Badges del header del super-admin: mensajes de locales sin leer e
+// integraciones pedidas que esperan confirmación.
 export async function GET() {
-  const chat = await prisma.supportMessage.count({
-    where: { fromBlend: false, readAt: null },
-  });
-  return NextResponse.json({ chat });
+  const [chat, integrations] = await Promise.all([
+    prisma.supportMessage.count({ where: { fromBlend: false, readAt: null } }),
+    prisma.tenantIntegration.count({ where: { status: "REQUESTED" } }),
+  ]);
+  return NextResponse.json({ chat, integrations });
 }

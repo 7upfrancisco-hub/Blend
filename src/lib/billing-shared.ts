@@ -4,6 +4,12 @@
 export type InvoiceStatus = "PENDING" | "PAID";
 export type InvoicePaymentMethod = "BANK_TRANSFER" | "CASH" | "MP" | "OTHER";
 
+// Línea de una factura distinta del plan (una integración paga del mes).
+export interface InvoiceLineDTO {
+  description: string;
+  amount: number;
+}
+
 export interface InvoiceDTO {
   id: string;
   number: number;
@@ -14,6 +20,9 @@ export interface InvoiceDTO {
   orderCount: number;
   planName: string;
   planMaxOrders: number | null;
+  // Abono del plan (el total menos las líneas) y las integraciones del mes.
+  planAmount: number;
+  lines: InvoiceLineDTO[];
   total: number;
   status: InvoiceStatus;
   issuedAt: string;
@@ -130,6 +139,8 @@ export interface MyBillingDTO {
     orderCount: number;
     planName: string;
     planMaxOrders: number | null;
+    // Integraciones pagas del mes y total = plan + ellas.
+    lines: InvoiceLineDTO[];
     total: number;
   } | null;
   nextInvoiceAt: string | null;

@@ -7,6 +7,7 @@ import {
   firstBillablePeriod,
   getBillingSettings,
   getEffectiveTiers,
+  invoiceInclude,
   periodBounds,
   periodOf,
   serializeInvoice,
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
     prisma.invoice.findMany({
       where: { tenantId },
       orderBy: { period: "desc" },
-      include: { tenant: { select: { name: true, slug: true } } },
+      include: invoiceInclude,
     }),
     getBillingSettings(),
     getEffectiveTiers(tenantId),

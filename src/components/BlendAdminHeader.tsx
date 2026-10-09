@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/blend-admin", label: "Dashboard" },
   { href: "/blend-admin/clientes", label: "Clientes" },
   { href: "/blend-admin/facturacion", label: "Facturación" },
+  { href: "/blend-admin/integraciones", label: "Integraciones" },
   { href: "/blend-admin/mensajes", label: "Mensajes" },
 ];
 
@@ -21,12 +22,17 @@ export default function BlendAdminHeader() {
   const pathname = usePathname();
   // Mensajes de locales sin leer (badge en "Mensajes").
   const [unreadChat, setUnreadChat] = useState(0);
+  // Integraciones pedidas por los locales que esperan confirmación (badge en "Integraciones").
+  const [pendingIntegrations, setPendingIntegrations] = useState(0);
 
   useEffect(() => {
     function refresh() {
       if (document.visibilityState !== "visible") return;
-      apiFetch<{ chat: number }>("/api/blend-admin/inbox")
-        .then((r) => setUnreadChat(r.chat))
+      apiFetch<{ chat: number; integrations: number }>("/api/blend-admin/inbox")
+        .then((r) => {
+          setUnreadChat(r.chat);
+          setPendingIntegrations(r.integrations);
+        })
         .catch(() => {});
     }
     refresh();
@@ -71,6 +77,11 @@ export default function BlendAdminHeader() {
                 {link.href === "/blend-admin/mensajes" && unreadChat > 0 && (
                   <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">
                     {unreadChat > 9 ? "9+" : unreadChat}
+                  </span>
+                )}
+                {link.href === "/blend-admin/integraciones" && pendingIntegrations > 0 && (
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">
+                    {pendingIntegrations > 9 ? "9+" : pendingIntegrations}
                   </span>
                 )}
               </Link>

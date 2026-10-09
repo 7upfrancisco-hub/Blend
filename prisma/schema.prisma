@@ -20,12 +20,12 @@ datasource db {
 // comportamiento.
 
 model Tenant {
-  id                String             @id @default(cuid())
+  id                String              @id @default(cuid())
   // Identificador en la URL (ej. "rowlys" en blend.app/rowlys/menu). Solo
   // minúsculas/números/guiones, se valida en la capa de alta (super-admin).
-  slug              String             @unique
+  slug              String              @unique
   name              String
-  active            Boolean            @default(true)
+  active            Boolean             @default(true)
   settings          Settings?
   users             User[]
   categories        Category[]
@@ -44,6 +44,8 @@ model Tenant {
   // Escala propia del local; si no tiene ninguna fila, usa la general.
   billingTiers      BillingTier[]
   invoices          Invoice[]
+  // Integraciones pagas pedidas/activas de este local (Fase 34).
+  integrations      TenantIntegration[]
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
   announcements     Announcement[]
   supportMessages   SupportMessage[]
@@ -54,10 +56,10 @@ model Tenant {
   optionRecipeLines OptionRecipeLine[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
-  lastOrderNumber   Int                @default(0)
-  lastOrderPeriod   String             @default("")
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  lastOrderNumber   Int                 @default(0)
+  lastOrderPeriod   String              @default("")
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 }
 
 // Aviso de Blend para los locales (la campanita del header de la comanda y del
@@ -742,10 +744,80 @@ model Invoice {
   paidAt        DateTime?
   paymentMethod InvoicePaymentMethod?
   paymentNote   String?
+  // Líneas extra además del abono del plan (integraciones pagas). El abono del
+  // plan es `total` menos la suma de estas líneas.
+  lines         InvoiceLine[]
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
 
   @@unique([tenantId, period])
+  @@index([status])
+}
+
+// Línea de una factura distinta del plan: hoy, una integración paga del mes
+// (snapshot de nombre e importe, igual que el plan: si después cambia el precio
+// del catálogo, las facturas ya emitidas no cambian).
+model InvoiceLine {
+  id             String  @id @default(cuid())
+  invoice        Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId      String
+  kind           String  @default("INTEGRATION")
+  integrationKey String?
+  description    String
+  amount         Float
+
+  @@index([invoiceId])
+}
+
+// --- Integraciones pagas (Fase 34) -------------------------------------------
+//
+// Funciones opcionales que Blend le cobra al local además del abono del plan,
+// sumadas como una línea a la factura mensual. El catálogo (nombre, descripción,
+// precio) lo maneja el super-admin; las `key` están atadas al código (ver
+// src/lib/integrations-shared.ts). Cada local la pide y Blend la confirma.
+
+enum IntegrationStatus {
+  // El local la pidió y Blend todavía no la confirmó (no funciona ni se cobra).
+  REQUESTED
+  ACTIVE
+  // Dada de baja (por el local o por Blend). Los datos se conservan.
+  INACTIVE
+}
+
+model Integration {
+  key         String              @id
+  name        String
+  description String              @default("")
+  // Abono mensual. Se puede pisar por local con TenantIntegration.priceOverride.
+  price       Float               @default(0)
+  // false = no aparece en el catálogo de los locales (sigue andando donde ya está).
+  visible     Boolean             @default(true)
+  tenants     TenantIntegration[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+model TenantIntegration {
+  id              String            @id @default(cuid())
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId        String
+  integration     Integration       @relation(fields: [integrationKey], references: [key])
+  integrationKey  String
+  status          IntegrationStatus @default(REQUESTED)
+  requestedAt     DateTime?
+  // Desde cuándo está activa (la última activación) y hasta cuándo (null
+  // mientras siga activa). Un mes se cobra entero si estuvo activa algún día.
+  activeFrom      DateTime?
+  activeUntil     DateTime?
+  // Primer mes que se cobra (siempre día 1 00:00 de Argentina). Antes de esa
+  // fecha es prueba gratuita: funciona pero no se factura.
+  billingStartsAt DateTime?
+  // Precio propio de este local; null = el del catálogo.
+  priceOverride   Float?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([tenantId, integrationKey])
   @@index([status])
 }
 

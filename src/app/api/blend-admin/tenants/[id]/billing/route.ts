@@ -6,6 +6,7 @@ import {
   ensureInvoices,
   getCustomTiers,
   getGeneralTiers,
+  invoiceInclude,
   normalizeBillingStart,
   periodOf,
   replaceTiers,
@@ -38,7 +39,7 @@ export async function GET(
     prisma.invoice.findMany({
       where: { tenantId: tenant.id },
       orderBy: { period: "desc" },
-      include: { tenant: { select: { name: true, slug: true } } },
+      include: invoiceInclude,
     }),
     tenant.billingStartsAt ? computeCharge(tenant, periodOf(new Date())) : null,
   ]);

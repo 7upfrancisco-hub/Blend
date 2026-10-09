@@ -198,17 +198,60 @@ export async function listBillableOrders(tenantId: string, period: string) {
   }));
 }
 
+export interface ChargeLine {
+  integrationKey: string;
+  description: string;
+  amount: number;
+}
+
 export interface PeriodCharge {
   period: string;
   orderCount: number;
   planName: string;
   planMaxOrders: number | null;
+  // Líneas extra (integraciones pagas) y total = abono del plan + esas líneas.
+  lines: ChargeLine[];
   total: number;
 }
 
+// Líneas de integraciones pagas que se le cobran al local en un mes. Un mes se
+// cobra ENTERO si la integración estuvo activa algún día de ese mes (aunque la
+// hayan dado de baja a mitad) y ya pasó su prueba gratuita (billingStartsAt =
+// primer mes que se cobra). Las pedidas y no confirmadas, y las de precio 0, no
+// generan línea.
+export async function integrationLinesFor(
+  tenantId: string,
+  period: string
+): Promise<ChargeLine[]> {
+  const { start, end } = periodBounds(period);
+  const rows = await prisma.tenantIntegration.findMany({
+    where: {
+      tenantId,
+      activeFrom: { not: null, lt: end },
+      OR: [{ activeUntil: null }, { activeUntil: { gte: start } }],
+      billingStartsAt: { not: null },
+    },
+    include: { integration: { select: { name: true, price: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const lines: ChargeLine[] = [];
+  for (const r of rows) {
+    if (!isBillablePeriod(r.billingStartsAt, period)) continue;
+    const amount = r.priceOverride ?? r.integration.price;
+    if (!(amount > 0)) continue;
+    lines.push({
+      integrationKey: r.integrationKey,
+      description: `${r.integration.name} - integración`,
+      amount,
+    });
+  }
+  return lines;
+}
+
 // Pedidos facturables del local en el período (contando solo desde
-// `billingStartsAt` si cae adentro del mes) y el plan que le toca. null si
-// el local no tiene escala aplicable (no hay general ni propia cargada).
+// `billingStartsAt` si cae adentro del mes) y el plan que le toca, más las
+// integraciones pagas del mes. null si el local no tiene escala aplicable (no
+// hay general ni propia cargada).
 export async function computeCharge(
   tenant: { id: string; billingStartsAt: Date | null },
   period: string,
@@ -221,9 +264,10 @@ export async function computeCharge(
   // facturable (prueba gratuita, o local sin facturación) no se cobra.
   if (!isBillablePeriod(tenant.billingStartsAt, period)) return null;
 
-  const orderCount = await prisma.order.count({
-    where: billableOrdersWhere(tenant.id, period),
-  });
+  const [orderCount, lines] = await Promise.all([
+    prisma.order.count({ where: billableOrdersWhere(tenant.id, period) }),
+    integrationLinesFor(tenant.id, period),
+  ]);
 
   const tier = pickTier(effective, orderCount);
   if (!tier) return null;
@@ -232,7 +276,8 @@ export async function computeCharge(
     orderCount,
     planName: tier.name,
     planMaxOrders: tier.maxOrders,
-    total: tier.price,
+    lines,
+    total: tier.price + lines.reduce((s, l) => s + l.amount, 0),
   };
 }
 
@@ -281,8 +326,15 @@ export async function ensureInvoices(tenantId?: string): Promise<void> {
       const issuedAt = periodBounds(p).end;
       const dueAt = new Date(issuedAt.getTime() + dueDays * 24 * 60 * 60 * 1000);
       try {
+        const { lines, ...rest } = charge;
         await prisma.invoice.create({
-          data: { tenantId: t.id, ...charge, issuedAt, dueAt },
+          data: {
+            tenantId: t.id,
+            ...rest,
+            issuedAt,
+            dueAt,
+            lines: { create: lines.map((l) => ({ ...l, kind: "INTEGRATION" })) },
+          },
         });
       } catch (err) {
         if (
@@ -297,10 +349,17 @@ export async function ensureInvoices(tenantId?: string): Promise<void> {
   }
 }
 
+// Qué traer de la base para poder serializar una factura.
+export const invoiceInclude = {
+  tenant: { select: { name: true, slug: true } },
+  lines: { orderBy: { id: "asc" } },
+} satisfies Prisma.InvoiceInclude;
+
 // Forma en la que viaja una factura a los paneles (y al PDF).
 export function serializeInvoice(
-  inv: Prisma.InvoiceGetPayload<{ include: { tenant: { select: { name: true; slug: true } } } }>
+  inv: Prisma.InvoiceGetPayload<{ include: typeof invoiceInclude }>
 ) {
+  const linesTotal = inv.lines.reduce((s, l) => s + l.amount, 0);
   return {
     id: inv.id,
     number: inv.number,
@@ -311,6 +370,9 @@ export function serializeInvoice(
     orderCount: inv.orderCount,
     planName: inv.planName,
     planMaxOrders: inv.planMaxOrders,
+    // Abono del plan (el total menos las integraciones) y esas líneas.
+    planAmount: inv.total - linesTotal,
+    lines: inv.lines.map((l) => ({ description: l.description, amount: l.amount })),
     total: inv.total,
     status: inv.status,
     issuedAt: inv.issuedAt.toISOString(),

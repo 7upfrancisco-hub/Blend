@@ -118,13 +118,30 @@ export function downloadInvoicePdf(
   doc.setFontSize(10);
   doc.setTextColor(40, 40, 40);
   doc.text(inv.orderCount.toLocaleString("es-AR"), right - 150, rowY, { align: "right" });
-  doc.text(money(inv.total), right - 10, rowY, { align: "right" });
+  doc.text(money(inv.planAmount), right - 10, rowY, { align: "right" });
+
+  // Integraciones pagas del mes (una fila por cada una)
+  let lastRowY = rowY;
+  for (const line of inv.lines) {
+    lastRowY += 34;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10.5);
+    doc.setTextColor(...NAVY);
+    doc.text(line.description, M + 10, lastRowY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...MUTED);
+    doc.text("Servicio adicional - mes completo", M + 10, lastRowY + 13);
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    doc.text(money(line.amount), right - 10, lastRowY, { align: "right" });
+  }
 
   doc.setDrawColor(...LINE);
-  doc.line(M, rowY + 26, right, rowY + 26);
+  doc.line(M, lastRowY + 26, right, lastRowY + 26);
 
   // Total
-  const totalY = rowY + 58;
+  const totalY = lastRowY + 58;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(...NAVY);
