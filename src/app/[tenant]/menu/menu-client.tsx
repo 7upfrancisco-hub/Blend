@@ -6,6 +6,8 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { isValidHex, suggestOnAccent } from "@/lib/theme-color";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallPwa from "@/components/InstallPwa";
+import LoyaltyPanel, { type PanelProgram } from "@/components/LoyaltyPanel";
+import { programRuleText } from "@/lib/loyalty-shared";
 import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
 import {
   formatCurrency,
@@ -31,6 +33,8 @@ interface StoreInfo {
   footerImageLeftUrl: string | null;
   footerImageRightUrl: string | null;
   footerColor: string | null;
+  // Programas de fidelización activos (null si el local no tiene la integración).
+  loyaltyPrograms: PanelProgram[] | null;
 }
 
 // Acepta que el local cargue el @handle, el nombre solo, o la URL completa.
@@ -63,6 +67,8 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
   const [detailProduct, setDetailProduct] = useState<ProductDTO | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(null);
+  // "Mis beneficios" (Fidelización).
+  const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   // Si el local está cerrado, se muestra primero el cartel. "Ver el menú"
   // lo saltea por lo que dure la sesión del navegador.
   const [viewMenuAnyway, setViewMenuAnyway] = useState(false);
@@ -104,7 +110,13 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
       })
       .catch((err: ApiError) => setError(err.message));
     apiFetch<StoreInfo>(`/api/${tenantSlug}/settings`)
-      .then((s) => setStoreInfo(s))
+      .then((s) => {
+        setStoreInfo(s);
+        // El link de la pantalla del pedido abre directo "Mis beneficios".
+        if (s.loyaltyPrograms && new URLSearchParams(window.location.search).get("beneficios") === "1") {
+          setLoyaltyOpen(true);
+        }
+      })
       .catch(() => {});
   }, [tenantSlug, bypassKey]);
 
@@ -269,6 +281,28 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
         </header>
       )}
 
+      {storeInfo?.loyaltyPrograms && (
+        <button
+          type="button"
+          onClick={() => setLoyaltyOpen(true)}
+          className="flex w-full items-center justify-between gap-3 border-b border-line bg-accent/10 px-6 py-3 text-left transition hover:bg-accent/15"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-accent">
+              {storeInfo.loyaltyPrograms.length === 1
+                ? storeInfo.loyaltyPrograms[0].name
+                : "Beneficios para clientes"}
+            </span>
+            <span className="block truncate text-xs text-muted">
+              {programRuleText(storeInfo.loyaltyPrograms[0])}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-semibold text-on-accent">
+            Mis beneficios
+          </span>
+        </button>
+      )}
+
       {error && <p className="px-6 py-4 text-sm text-red-500">{error}</p>}
 
       {categories === null ? (
@@ -318,6 +352,14 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
         >
           Ver mi carrito ({formatCurrency(subtotal)})
         </button>
+      )}
+
+      {loyaltyOpen && storeInfo?.loyaltyPrograms && (
+        <LoyaltyPanel
+          tenantSlug={tenantSlug}
+          programs={storeInfo.loyaltyPrograms}
+          onClose={() => setLoyaltyOpen(false)}
+        />
       )}
 
       {detailProduct && (

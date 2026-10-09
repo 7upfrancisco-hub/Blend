@@ -88,6 +88,8 @@ export interface CustomerLoyaltyDTO {
   code: string | null;
   progress: LoyaltyProgressDTO[];
   rewards: LoyaltyRewardDTO[];
+  // Movimientos recientes (solo en la ficha del panel).
+  history?: import("@/lib/loyalty-panel-shared").LoyaltyHistoryItemDTO[];
 }
 
 // "$ 8.000 de descuento" / "20% de descuento"
@@ -124,4 +126,43 @@ export function remainingLabel(p: Pick<LoyaltyProgressDTO, "type" | "goal" | "va
       ? `${Math.ceil(left)} ${Math.ceil(left) === 1 ? "compra" : "compras"}`
       : formatCurrency(Math.ceil(left));
   return `Te falta${p.type === "PURCHASES" && Math.ceil(left) !== 1 ? "n" : ""} ${what} para desbloquear ${rewardShort(p.rewardType, p.rewardValue)}.`;
+}
+
+// Lo mínimo que hace falta de un programa para explicarlo al cliente.
+export interface ProgramRuleInfo {
+  type: LoyaltyProgramType;
+  goal: number;
+  minPurchase: number;
+  rewardType: LoyaltyRewardType;
+  rewardValue: number;
+  minRedeem: number;
+  validDays: number;
+  enabledDays: number[];
+  repeatable?: boolean;
+}
+
+// "Cada compra de $ 15.000 o más suma 1. Al completar 5 compras: $ 8.000 OFF."
+export function programRuleText(p: ProgramRuleInfo): string {
+  const min = p.minPurchase > 0 ? ` de ${formatCurrency(p.minPurchase)} o más` : "";
+  if (p.type === "PURCHASES") {
+    return `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal)}: ${rewardShort(p.rewardType, p.rewardValue)}.`;
+  }
+  return `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal)}: ${rewardShort(p.rewardType, p.rewardValue)}.`;
+}
+
+// "Pedido mínimo para usarlo: $ 20.000 · Vence a los 30 días · Lunes y Martes"
+export function programConditionsText(p: ProgramRuleInfo): string {
+  const parts: string[] = [];
+  if (p.minRedeem > 0) parts.push(`Pedido mínimo para usarlo: ${formatCurrency(p.minRedeem)}`);
+  parts.push(`Dura ${p.validDays} ${p.validDays === 1 ? "día" : "días"} desde que se desbloquea`);
+  if (p.enabledDays.length > 0 && p.enabledDays.length < 7) parts.push(`Se usa ${daysLabel(p.enabledDays)}`);
+  return parts.join(" · ");
+}
+
+// Condiciones de un beneficio ya emitido (sin la vigencia, que tiene fecha propia).
+export function rewardConditionsText(r: { minRedeem: number; enabledDays: number[] }): string {
+  const parts: string[] = [];
+  if (r.minRedeem > 0) parts.push(`Pedido mínimo: ${formatCurrency(r.minRedeem)}`);
+  if (r.enabledDays.length > 0 && r.enabledDays.length < 7) parts.push(`Solo ${daysLabel(r.enabledDays)}`);
+  return parts.join(" · ");
 }

@@ -4,6 +4,11 @@ import { createOrder, createOrderSchema } from "@/lib/orders";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
 import { normalizeArPhone } from "@/lib/phone";
 import { clientIp, rateLimit, rlKey, tooManyRequests } from "@/lib/rate-limit";
+import {
+  clearLoyaltyFailures,
+  loyaltyAttemptsBlocked,
+  recordLoyaltyFailure,
+} from "@/lib/loyalty";
 
 // Límites de la creación pública de pedidos. El fino va por teléfono (un
 // cliente real no hace más de unos pocos pedidos en media hora); el de IP es
@@ -47,13 +52,26 @@ export async function POST(
     );
   }
 
+  // Con un beneficio de fidelización el pedido trae el código del cliente: los
+  // intentos con código incorrecto se cuentan igual que en "Mis beneficios".
+  const usesReward = !!parsed.data.loyaltyRewardId;
+  const ip = clientIp(request);
+  if (usesReward) {
+    const blocked = await loyaltyAttemptsBlocked(tenant.id, parsed.data.customerPhone, ip);
+    if (blocked) return blocked;
+  }
+
   const result = await createOrder(parsed.data, {
     enforceStoreStatus: true,
     enforceDeliveryZone: true,
     tenantId: tenant.id,
   });
   if (!result.ok) {
+    if (usesReward && result.status === 403) {
+      await recordLoyaltyFailure(tenant.id, parsed.data.customerPhone, ip);
+    }
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
+  if (usesReward) await clearLoyaltyFailures(tenant.id, parsed.data.customerPhone, ip);
   return NextResponse.json(toPublicOrder(result.order), { status: 201 });
 }

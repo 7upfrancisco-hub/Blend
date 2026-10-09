@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
 import { getCustomerLoyalty, loyaltyGate } from "@/lib/loyalty";
+import { customerLoyaltyHistory } from "@/lib/loyalty-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -22,5 +23,9 @@ export async function GET(
   if (!customer) {
     return NextResponse.json({ error: "El cliente no existe." }, { status: 404 });
   }
-  return NextResponse.json(await getCustomerLoyalty(tenantId, customer.id, { createCode: true }));
+  const [loyalty, history] = await Promise.all([
+    getCustomerLoyalty(tenantId, customer.id, { createCode: true }),
+    customerLoyaltyHistory(tenantId, customer.id),
+  ]);
+  return NextResponse.json({ ...loyalty, history });
 }

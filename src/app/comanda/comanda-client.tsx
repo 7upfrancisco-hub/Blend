@@ -1619,6 +1619,12 @@ function OrderCard({
         </p>
       )}
 
+      {(order.loyaltyDiscount ?? 0) > 0 && (
+        <p className="mt-1 text-xs text-amber-700">
+          Beneficio {order.loyaltyProgramName}: −{formatCurrency(order.loyaltyDiscount ?? 0)}
+        </p>
+      )}
+
       {isDelivery &&
         (activeDrivers.length === 0 && !order.driver ? (
           <p className="mt-2 text-xs text-neutral-400">

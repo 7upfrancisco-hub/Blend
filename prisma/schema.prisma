@@ -355,8 +355,12 @@ model Order {
   // vez) y, si se anuló, cuándo. null = todavía no se procesó.
   loyaltyAppliedAt     DateTime?
   loyaltyReversedAt    DateTime?
-  // Beneficio de fidelización usado en este pedido, si lo hubo.
+  // Beneficio de fidelización usado en este pedido, si lo hubo. El descuento y el
+  // nombre del programa se copian acá (igual que el total) para no tener que
+  // consultar otra tabla cada vez que se lista o se sigue un pedido.
   loyaltyReward        LoyaltyReward?
+  loyaltyDiscount      Float                 @default(0)
+  loyaltyProgramName   String?
   notes                String?
   // Motivo que el local escribe al cancelar un pedido desde la comanda.
   // Obligatorio en la transición a CANCELLED; interno (no se muestra al cliente).

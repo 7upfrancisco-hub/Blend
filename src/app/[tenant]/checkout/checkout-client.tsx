@@ -9,6 +9,9 @@ import AddressAutocomplete, {
   type AddressSelection,
 } from "@/components/AddressAutocomplete";
 import { useCartStore, cartSubtotal } from "@/lib/cart-store";
+import { fmtDay } from "@/lib/billing-shared";
+import { rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
+import { loadLoyaltyIdentity, recalledLoyaltyCode, saveLoyaltyIdentity } from "@/lib/loyalty-client";
 import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
 import {
   priceAutomaticDiscounts,
@@ -31,6 +34,8 @@ interface PublicSettings {
   closedTitle: string | null;
   prepTimeDeliveryMinutes: number;
   prepTimePickupMinutes: number;
+  // Programas de fidelización activos (null si el local no tiene la integración).
+  loyaltyPrograms: { id: string }[] | null;
 }
 
 // Lo que elige el cliente. Los tres los confirma el local a mano:
@@ -114,11 +119,38 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
   const [couponError, setCouponError] = useState<string | null>(null);
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [discountRules, setDiscountRules] = useState<DiscountRule[]>([]);
+  // Beneficio de fidelización: el cliente se identifica con su código (junto con el
+  // teléfono de arriba), elige uno de sus beneficios y se ve el descuento antes de pagar.
+  const [loyaltyCode, setLoyaltyCode] = useState("");
+  const [benefits, setBenefits] = useState<LoyaltyRewardDTO[] | null>(null);
+  const [benefitsError, setBenefitsError] = useState<string | null>(null);
+  const [checkingBenefits, setCheckingBenefits] = useState(false);
+  const [appliedReward, setAppliedReward] = useState<{
+    rewardId: string;
+    programName: string;
+    discountAmount: number;
+    // Igual que el cupón: si el subtotal contra el que se cotizó cambia, se invalida.
+    quotedAgainst: number;
+  } | null>(null);
+  const [applyingReward, setApplyingReward] = useState(false);
 
   useEffect(() => {
     apiFetch<PublicSettings>(`/api/${tenantSlug}/settings`).then(setSettings).catch(() => {});
     apiFetch<DiscountRule[]>(`/api/${tenantSlug}/discounts`).then(setDiscountRules).catch(() => {});
   }, [tenantSlug]);
+
+  // El código se completa solo si el cliente ya lo usó en este navegador.
+  useEffect(() => {
+    const saved = loadLoyaltyIdentity(tenantSlug);
+    setLoyaltyCode(saved?.code ?? recalledLoyaltyCode(tenantSlug));
+  }, [tenantSlug]);
+
+  // Si cambia el teléfono, los beneficios mostrados dejan de corresponder.
+  useEffect(() => {
+    setBenefits(null);
+    setAppliedReward(null);
+    setBenefitsError(null);
+  }, [dialCode, phone]);
 
   const itemsSubtotal = cartSubtotal(lines);
   // Mientras no se resolvió la zona (o no hay zonas cargadas) se muestra la
@@ -181,12 +213,85 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
   );
 
   const couponDiscountAmount = appliedCoupon?.discountAmount ?? 0;
+  const rewardDiscountAmount = appliedReward?.discountAmount ?? 0;
   const deliveryFee = automatic.deliveryFee;
-  const total = Math.max(0, automatic.itemsTotal - couponDiscountAmount) + deliveryFee;
+  const total =
+    Math.max(0, automatic.itemsTotal - couponDiscountAmount - rewardDiscountAmount) + deliveryFee;
+
+  async function handleLoadBenefits() {
+    setBenefitsError(null);
+    if (!phone.trim()) {
+      setBenefitsError("Completá tu teléfono arriba para ver tus beneficios.");
+      return;
+    }
+    if (!loyaltyCode.trim()) {
+      setBenefitsError("Ingresá tu código de fidelización.");
+      return;
+    }
+    setCheckingBenefits(true);
+    try {
+      const fullPhone = `${dialCode} ${phone.trim()}`;
+      const result = await apiFetch<{ rewards: LoyaltyRewardDTO[] }>(
+        `/api/${tenantSlug}/loyalty/me`,
+        { method: "POST", body: JSON.stringify({ phone: fullPhone, code: loyaltyCode.trim() }) }
+      );
+      saveLoyaltyIdentity(tenantSlug, { phone: fullPhone, code: loyaltyCode.trim() });
+      setBenefits(result.rewards.filter((r) => r.state === "AVAILABLE"));
+    } catch (err) {
+      setBenefits(null);
+      setBenefitsError((err as ApiError).message);
+    } finally {
+      setCheckingBenefits(false);
+    }
+  }
+
+  async function handleApplyReward(rewardId: string) {
+    setBenefitsError(null);
+    if (appliedCoupon) {
+      setBenefitsError("Quitá el cupón para usar un beneficio de fidelización: no se combinan.");
+      return;
+    }
+    setApplyingReward(true);
+    try {
+      const result = await apiFetch<{ rewardId: string; programName: string; discountAmount: number }>(
+        `/api/${tenantSlug}/loyalty/validate`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            phone: `${dialCode} ${phone.trim()}`,
+            code: loyaltyCode.trim(),
+            rewardId,
+            orderType,
+            paymentMethod: provider,
+            items: lines.map((line) => ({
+              productId: line.productId,
+              quantity: line.quantity,
+              optionIds: line.options?.map((o) => o.optionId),
+            })),
+          }),
+        }
+      );
+      setAppliedReward({ ...result, quotedAgainst: automatic.itemsTotal });
+    } catch (err) {
+      setAppliedReward(null);
+      setBenefitsError((err as ApiError).message);
+    } finally {
+      setApplyingReward(false);
+    }
+  }
+
+  function removeReward() {
+    setAppliedReward(null);
+    setBenefitsError(null);
+  }
 
   async function handleApplyCoupon() {
     setCouponError(null);
     if (!couponCode.trim()) return;
+    if (appliedReward) {
+      setCouponError("Quitá el beneficio de fidelización para usar un cupón: no se combinan.");
+      return;
+    }
     if (!phone.trim()) {
       setCouponError("Completá tu teléfono antes de aplicar un cupón.");
       return;
@@ -236,6 +341,16 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     if (appliedCoupon && appliedCoupon.quotedAgainst !== automatic.itemsTotal) {
       setAppliedCoupon(null);
       setCouponError("El total cambió — volvé a aplicar el cupón.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [automatic.itemsTotal]);
+
+  // Lo mismo para el beneficio de fidelización: su descuento se cotizó contra un
+  // subtotal que ya no es el actual.
+  useEffect(() => {
+    if (appliedReward && appliedReward.quotedAgainst !== automatic.itemsTotal) {
+      setAppliedReward(null);
+      setBenefitsError("El total cambió — volvé a elegir el beneficio.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [automatic.itemsTotal]);
@@ -324,6 +439,8 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
           notes: notes.trim() || undefined,
           paymentMethod: provider,
           couponCode: appliedCoupon?.code,
+          loyaltyRewardId: appliedReward?.rewardId,
+          loyaltyCode: appliedReward ? loyaltyCode.trim() : undefined,
           changeFor:
             paymentMethod === "CASH" && changeFor.trim()
               ? Number(changeFor)
@@ -578,6 +695,76 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
             {couponError && <p className="text-sm text-red-500">{couponError}</p>}
           </section>
 
+          {settings?.loyaltyPrograms && (
+            <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 shadow-sm">
+              <label className="text-sm font-medium text-fg">Beneficios de fidelización</label>
+              {appliedReward ? (
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+                  <span className="text-fg">
+                    <span className="font-semibold text-accent">{appliedReward.programName}</span>{" "}
+                    aplicado: −{formatCurrency(appliedReward.discountAmount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={removeReward}
+                    className="shrink-0 font-medium text-muted underline hover:text-fg"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ) : benefits === null ? (
+                <>
+                  <p className="text-xs text-muted">
+                    Si ya sos cliente, ingresá tu código (lo ves en la pantalla de seguimiento de tus
+                    pedidos) para usar tus beneficios. Se usa con el teléfono que cargaste arriba.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      value={loyaltyCode}
+                      onChange={(e) => setLoyaltyCode(e.target.value.toUpperCase())}
+                      maxLength={12}
+                      autoCapitalize="characters"
+                      placeholder="Tu código"
+                      className={inputClass + " flex-1 font-mono uppercase tracking-widest"}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleLoadBenefits}
+                      disabled={checkingBenefits || !loyaltyCode.trim()}
+                      className="shrink-0 rounded-lg border border-line px-4 py-2 text-sm font-medium text-fg transition hover:bg-surface-2 disabled:opacity-60"
+                    >
+                      {checkingBenefits ? "Verificando..." : "Ver mis beneficios"}
+                    </button>
+                  </div>
+                </>
+              ) : benefits.length === 0 ? (
+                <p className="text-sm text-muted">Por ahora no tenés beneficios para usar.</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {benefits.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleApplyReward(r.id)}
+                      disabled={applyingReward}
+                      className="rounded-lg border border-line px-3 py-2 text-left transition hover:bg-surface-2 disabled:opacity-60"
+                    >
+                      <span className="block text-sm font-semibold text-accent">
+                        {rewardShort(r.rewardType, r.rewardValue)}{" "}
+                        <span className="font-normal text-fg">· {r.programName}</span>
+                      </span>
+                      <span className="block text-xs text-muted">
+                        Vence el {fmtDay(r.expiresAt)}
+                        {rewardConditionsText(r) && ` · ${rewardConditionsText(r)}`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {benefitsError && <p className="text-sm text-red-500">{benefitsError}</p>}
+            </section>
+          )}
+
           <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm">
             <h2 className="mb-3 font-semibold text-fg">Resumen</h2>
             <ul className="mb-3 flex flex-col gap-1 text-sm text-muted">
@@ -607,6 +794,12 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
               <div className="flex justify-between text-sm text-accent">
                 <span>Cupón {appliedCoupon.code}</span>
                 <span>−{formatCurrency(couponDiscountAmount)}</span>
+              </div>
+            )}
+            {appliedReward && (
+              <div className="flex justify-between text-sm text-accent">
+                <span>Beneficio {appliedReward.programName}</span>
+                <span>−{formatCurrency(rewardDiscountAmount)}</span>
               </div>
             )}
             {orderType === "DELIVERY" && (

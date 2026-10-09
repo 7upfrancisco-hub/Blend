@@ -245,6 +245,12 @@ export interface OrderDTO {
   driver: OrderDriverDTO | null;
   couponRedemption: { discountAmount: number; coupon: { code: string } } | null;
   discountApplications: { discountId: string | null; title: string; amount: number }[];
+  // Fidelización: beneficio usado en este pedido y si el pedido ya sumó progreso
+  // (y si esa suma se anuló).
+  loyaltyDiscount?: number;
+  loyaltyProgramName?: string | null;
+  loyaltyAppliedAt?: string | null;
+  loyaltyReversedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -278,6 +284,8 @@ export interface PublicOrderDTO {
   } | null;
   couponRedemption: { discountAmount: number; coupon: { code: string } } | null;
   discountApplications: { title: string; amount: number }[];
+  // Beneficio de Fidelización usado en el pedido.
+  loyaltyReward: { discountAmount: number; programName: string } | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { paymentAvailability } from "@/lib/payment-availability";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
+import { publicLoyaltyPrograms } from "@/lib/loyalty";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +19,12 @@ export async function GET(
     return NextResponse.json({ error: "Local no encontrado." }, { status: 404 });
   }
 
-  const settings = await prisma.settings.findUnique({
-    where: { tenantId: tenant.id },
-  });
+  // En paralelo: la config del local y sus programas de fidelización activos (null
+  // si no tiene la integración).
+  const [settings, loyaltyPrograms] = await Promise.all([
+    prisma.settings.findUnique({ where: { tenantId: tenant.id } }),
+    publicLoyaltyPrograms(tenant.id),
+  ]);
 
   const safe = settings ?? {
     storeName: tenant.name,
@@ -75,5 +79,6 @@ export async function GET(
     footerImageRightUrl: safe.footerImageRightUrl,
     footerColor: safe.footerColor,
     mpEnabled: availability.mp,
+    loyaltyPrograms,
   });
 }

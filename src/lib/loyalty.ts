@@ -6,6 +6,13 @@ import type { LoyaltyProgram, LoyaltyReward } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isIntegrationActive } from "@/lib/integrations";
 import { normalizeArPhone } from "@/lib/phone";
+import {
+  clearLimit,
+  isBlocked,
+  recordFailure,
+  rlKey,
+  tooManyRequests,
+} from "@/lib/rate-limit";
 import type {
   CustomerLoyaltyDTO,
   LoyaltyProgramDTO,
@@ -790,5 +797,140 @@ export async function getCustomerLoyalty(
       status: p.program.status,
     })),
     rewards: rewards.map((r) => toRewardDTO(r, now)),
+  };
+}
+
+// --- Lo que ve el cliente en la carta ---------------------------------------------
+
+export interface PublicLoyaltyProgramDTO {
+  id: string;
+  name: string;
+  type: "PURCHASES" | "AMOUNT";
+  goal: number;
+  minPurchase: number;
+  rewardType: "FIXED" | "PERCENT";
+  rewardValue: number;
+  minRedeem: number;
+  validDays: number;
+  enabledDays: number[];
+  repeatable: boolean;
+}
+
+// Los programas activos del local, para mostrarlos en la carta y en el checkout.
+// null si el local no tiene la integración o no tiene ningún programa activo.
+export async function publicLoyaltyPrograms(tenantId: string): Promise<PublicLoyaltyProgramDTO[] | null> {
+  if (!(await isLoyaltyEnabled(tenantId))) return null;
+  const programs = await prisma.loyaltyProgram.findMany({
+    where: { tenantId, status: "ACTIVE" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (programs.length === 0) return null;
+  return programs.map((p) => ({
+    id: p.id,
+    name: p.name,
+    type: p.type,
+    goal: p.goal,
+    minPurchase: p.minPurchase,
+    rewardType: p.rewardType,
+    rewardValue: p.rewardValue,
+    minRedeem: p.minRedeem,
+    validDays: p.validDays,
+    enabledDays: p.enabledDays,
+    repeatable: p.repeatable,
+  }));
+}
+
+// --- Freno a los intentos de adivinar un código ----------------------------------
+//
+// Solo cuentan los intentos que FALLAN (un cliente que acierta no se bloquea). Hay
+// un contador por teléfono (que es lo que se ataca) y otro más amplio por IP.
+
+const ATTEMPT_WINDOW_S = 15 * 60;
+const MAX_FAILS_PER_PHONE = 6;
+const MAX_FAILS_PER_IP = 30;
+
+function attemptKeys(tenantId: string, rawPhone: string, ip: string) {
+  const phone = normalizeArPhone(rawPhone) ?? rawPhone.replace(/\D/g, "");
+  return {
+    phone: rlKey("loyalty-phone", tenantId, phone),
+    ip: rlKey("loyalty-ip", tenantId, ip),
+  };
+}
+
+// null = puede intentar; si no, la respuesta 429 lista para devolver.
+export async function loyaltyAttemptsBlocked(
+  tenantId: string,
+  rawPhone: string,
+  ip: string
+): Promise<NextResponse | null> {
+  const keys = attemptKeys(tenantId, rawPhone, ip);
+  const [byPhone, byIp] = await Promise.all([
+    isBlocked(keys.phone, MAX_FAILS_PER_PHONE),
+    isBlocked(keys.ip, MAX_FAILS_PER_IP),
+  ]);
+  if (byPhone.ok && byIp.ok) return null;
+  return tooManyRequests(
+    "Probaste muchos códigos incorrectos.",
+    Math.max(byPhone.retryAfterSeconds, byIp.retryAfterSeconds)
+  );
+}
+
+export async function recordLoyaltyFailure(tenantId: string, rawPhone: string, ip: string): Promise<void> {
+  const keys = attemptKeys(tenantId, rawPhone, ip);
+  await Promise.all([
+    recordFailure(keys.phone, ATTEMPT_WINDOW_S),
+    recordFailure(keys.ip, ATTEMPT_WINDOW_S),
+  ]);
+}
+
+export async function clearLoyaltyFailures(tenantId: string, rawPhone: string, ip: string): Promise<void> {
+  await clearLimit(attemptKeys(tenantId, rawPhone, ip).phone);
+}
+
+// Cliente que se identifica desde la carta: devuelve sus datos públicos (sin el
+// código) o null. Aplica el freno de intentos y los registra.
+export async function identifyPublicCustomer(
+  tenantId: string,
+  rawPhone: string,
+  rawCode: string,
+  ip: string
+): Promise<{ customer: { id: string; firstName: string } } | { error: NextResponse }> {
+  const blocked = await loyaltyAttemptsBlocked(tenantId, rawPhone, ip);
+  if (blocked) return { error: blocked };
+  const customer = await findCustomerByPhoneAndCode(tenantId, rawPhone, rawCode);
+  if (!customer) {
+    await recordLoyaltyFailure(tenantId, rawPhone, ip);
+    return {
+      error: NextResponse.json(
+        { error: "El teléfono o el código no coinciden." },
+        { status: 403 }
+      ),
+    };
+  }
+  await clearLoyaltyFailures(tenantId, rawPhone, ip);
+  return { customer };
+}
+
+// Lo que se le muestra a un cliente identificado: avance en cada programa activo,
+// beneficios disponibles y un historial corto.
+export interface MyBenefitsDTO {
+  firstName: string;
+  progress: { programId: string; value: number; cycle: number; completed: boolean }[];
+  rewards: LoyaltyRewardDTO[];
+}
+
+export async function getMyBenefits(
+  tenantId: string,
+  customer: { id: string; firstName: string }
+): Promise<MyBenefitsDTO> {
+  const data = await getCustomerLoyalty(tenantId, customer.id);
+  const available = data.rewards.filter((r) => r.state === "AVAILABLE");
+  const history = data.rewards.filter((r) => r.state !== "AVAILABLE").slice(0, 10);
+  return {
+    firstName: customer.firstName,
+    progress: data.progress
+      .filter((p) => p.status === "ACTIVE")
+      .map((p) => ({ programId: p.programId, value: p.value, cycle: p.cycle, completed: p.completed })),
+    rewards: [...available, ...history],
   };
 }

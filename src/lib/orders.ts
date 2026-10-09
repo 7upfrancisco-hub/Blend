@@ -6,6 +6,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { normalizeArPhone } from "@/lib/phone";
 import { priceCoupon } from "@/lib/coupons";
+import {
+  RewardUnavailableError,
+  consumeReward,
+  findCustomerByPhoneAndCode,
+  priceReward,
+} from "@/lib/loyalty";
 import { priceAutomaticDiscounts, type PricingLine } from "@/lib/discount-pricing";
 import { pointInPolygon, type LatLng } from "@/lib/geo";
 import { paymentAvailability } from "@/lib/payment-availability";
@@ -37,6 +43,10 @@ export const createOrderSchema = z
     paymentMethod: z.enum(["CASH", "MP", "BANK_TRANSFER"]),
     changeFor: z.number().positive().max(10_000_000).optional(),
     couponCode: z.string().trim().max(40, "El código de cupón es demasiado largo.").optional(),
+    // Beneficio de Fidelización: el cliente se identifica con su código (junto con
+    // el teléfono del pedido) y elige uno de sus beneficios. No se combina con cupón.
+    loyaltyRewardId: z.string().trim().max(60).optional(),
+    loyaltyCode: z.string().trim().max(20).optional(),
     // Topes para que un pedido armado a mano no pueda traer miles de líneas,
     // cantidades absurdas ni textos enormes (que además rompen el ticket).
     items: z
@@ -325,12 +335,16 @@ export async function updateOrderItems(
   // original se puede borrar después (onDelete: SetNull en discountId), y
   // ahí `discount` pasa a null silenciosamente sin decir qué tipo era.
   const couponDiscountAmount = existing.couponRedemption?.discountAmount ?? 0;
+  // El beneficio de fidelización también queda congelado, igual que el cupón.
+  const rewardDiscountAmount = existing.loyaltyDiscount;
   const automaticDiscountAmount = existing.discountApplications
     .filter((a) => a.kind !== "FREE_SHIPPING")
     .reduce((s, a) => s + a.amount, 0);
   const total =
-    Math.max(0, itemsTotal - couponDiscountAmount - automaticDiscountAmount) +
-    existing.deliveryFee;
+    Math.max(
+      0,
+      itemsTotal - couponDiscountAmount - rewardDiscountAmount - automaticDiscountAmount
+    ) + existing.deliveryFee;
 
   const order = await prisma.$transaction(async (tx) => {
     await tx.order.update({
@@ -345,6 +359,13 @@ export async function updateOrderItems(
         items: { deleteMany: {}, create },
       },
     });
+    if (existing.loyaltyDiscount > 0) {
+      // Lo que vendió el pedido con el beneficio sigue al total nuevo (productos).
+      await tx.loyaltyReward.update({
+        where: { usedOrderId: orderId },
+        data: { saleAmount: Math.max(0, total - existing.deliveryFee) },
+      });
+    }
     if (existing.payment) {
       // El monto del pago sigue al total. El estado y el "paga con" quedan
       // como estaban (si ya estaba pagado, el local ajusta la diferencia).
@@ -540,8 +561,47 @@ export async function createOrder(
   }
   const couponDiscountAmount = couponPricing?.ok ? couponPricing.discountAmount : 0;
 
+  // Beneficio de Fidelización (opcional): se identifica al cliente con teléfono +
+  // código, se valida y se cotiza contra el subtotal ya con los descuentos
+  // automáticos. Nunca se confía en un monto que mande el cliente. El 403 le
+  // avisa a la ruta pública que el código no coincidió (para frenar los intentos).
+  let rewardPricing: Extract<Awaited<ReturnType<typeof priceReward>>, { ok: true }> | null = null;
+  let rewardCustomerId: string | null = null;
+  if (body.loyaltyRewardId) {
+    if (body.couponCode) {
+      return {
+        ok: false,
+        status: 400,
+        error: "No podés usar un cupón y un beneficio de fidelización en el mismo pedido.",
+      };
+    }
+    const identified = await findCustomerByPhoneAndCode(
+      tenantId,
+      body.customerPhone,
+      body.loyaltyCode ?? ""
+    );
+    if (!identified) {
+      return {
+        ok: false,
+        status: 403,
+        error: "El teléfono o el código de fidelización no coinciden.",
+      };
+    }
+    const priced = await priceReward(
+      tenantId,
+      identified.id,
+      body.loyaltyRewardId,
+      automatic.itemsTotal
+    );
+    if (!priced.ok) return priced;
+    rewardPricing = priced;
+    rewardCustomerId = identified.id;
+  }
+  const rewardDiscountAmount = rewardPricing?.discountAmount ?? 0;
+
   const deliveryFee = automatic.deliveryFee;
-  const total = Math.max(0, automatic.itemsTotal - couponDiscountAmount) + deliveryFee;
+  const total =
+    Math.max(0, automatic.itemsTotal - couponDiscountAmount - rewardDiscountAmount) + deliveryFee;
 
   // Cliente: se deduplica por teléfono normalizado. Si el pedido no trae un
   // teléfono normalizable (algunas cargas manuales del staff), no se asocia a
@@ -569,7 +629,9 @@ export async function createOrder(
     customerId = customer.id;
   }
 
-  const order = await prisma.$transaction(async (tx) => {
+  let order: OrderWithRelations;
+  try {
+  order = await prisma.$transaction(async (tx) => {
     // Número propio de este local, que arranca en 1 cada mes.
     const { number, period } = await nextOrderNumber(tx, tenantId);
     const created = await tx.order.create({
@@ -588,6 +650,9 @@ export async function createOrder(
           body.orderType === "DELIVERY" ? deliveryZoneName : null,
         deliveryFee,
         total,
+        // Beneficio de fidelización usado (si hubo): se copia para mostrarlo sin joins.
+        loyaltyDiscount: rewardDiscountAmount,
+        loyaltyProgramName: rewardPricing?.reward.programName ?? null,
         status: opts.initialStatus ?? "PENDING",
         notes: body.notes,
         tenantId,
@@ -613,6 +678,18 @@ export async function createOrder(
       });
     }
 
+    if (rewardPricing && rewardCustomerId) {
+      await consumeReward(tx, {
+        tenantId,
+        rewardId: rewardPricing.reward.id,
+        customerId: rewardCustomerId,
+        orderId: created.id,
+        discountAmount: rewardPricing.discountAmount,
+        // Lo que vendió el pedido en productos, ya con el descuento.
+        saleAmount: Math.max(0, total - deliveryFee),
+      });
+    }
+
     if (automatic.applications.length > 0) {
       await tx.discountApplication.createMany({
         data: automatic.applications.map((a) => ({
@@ -632,6 +709,14 @@ export async function createOrder(
     // Más holgado que los 5 s por defecto: un pedido hace varias escrituras y
     // un momento lento de la base no debe tumbar el pedido de un cliente.
   }, { maxWait: 10_000, timeout: 20_000 });
+  } catch (err) {
+    // Otro pedido se quedó con el mismo beneficio en el mismo instante: este no se
+    // crea (la transacción se deshace entera, incluido el número de pedido).
+    if (err instanceof RewardUnavailableError) {
+      return { ok: false, status: 409, error: "Ese beneficio ya no está disponible." };
+    }
+    throw err;
+  }
 
   return { ok: true, order };
 }

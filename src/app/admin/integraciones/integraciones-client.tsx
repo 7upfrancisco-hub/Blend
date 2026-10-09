@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import { fmtDay } from "@/lib/billing-shared";
@@ -131,12 +132,22 @@ function IntegrationCard({
           </button>
         )}
         {!confirming && item.status === "ACTIVE" && (
-          <button
-            onClick={() => setConfirming(true)}
-            className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-600 transition hover:bg-neutral-50"
-          >
-            Dar de baja
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {item.key === "loyalty" && (
+              <Link
+                href="/admin/fidelizacion"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
+              >
+                Abrir Fidelización
+              </Link>
+            )}
+            <button
+              onClick={() => setConfirming(true)}
+              className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-600 transition hover:bg-neutral-50"
+            >
+              Dar de baja
+            </button>
+          </div>
         )}
       </div>
 

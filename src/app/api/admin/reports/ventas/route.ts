@@ -128,6 +128,7 @@ export async function GET(request: NextRequest) {
       payment: { select: { provider: true } },
       discountApplications: { select: { amount: true } },
       couponRedemption: { select: { discountAmount: true } },
+      loyaltyDiscount: true,
       items: {
         select: {
           quantity: true,
@@ -142,7 +143,8 @@ export async function GET(request: NextRequest) {
   function orderDiscount(o: (typeof orders)[number]): number {
     const applied = o.discountApplications.reduce((s, a) => s + a.amount, 0);
     const coupon = o.couponRedemption?.discountAmount ?? 0;
-    return applied + coupon;
+    const loyalty = o.loyaltyDiscount;
+    return applied + coupon + loyalty;
   }
 
   // --- Ventas por categoría: una fila por categoría, sin dimensión temporal ---

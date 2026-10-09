@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { ClientDetail } from "@/app/admin/fidelizacion/clients-tab";
+import type { MyIntegrationsDTO } from "@/lib/integrations-shared";
 import { normalizeArPhone, whatsappLink } from "@/lib/phone";
 import {
   ORDER_STATUS_LABELS,
@@ -167,11 +169,16 @@ function CustomerModal({
 }) {
   const [data, setData] = useState<CustomerDetailDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Fidelización: solo se muestra si el local tiene la integración activa.
+  const [loyaltyActive, setLoyaltyActive] = useState(false);
 
   useEffect(() => {
     apiFetch<CustomerDetailDTO>(`/api/admin/customers/${id}`)
       .then(setData)
       .catch((err: ApiError) => setError(err.message));
+    apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
+      .then((d) => setLoyaltyActive(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE"))
+      .catch(() => {});
   }, [id]);
 
   const wa = useMemo(() => {
@@ -251,6 +258,15 @@ function CustomerModal({
               <Stat label="Cliente desde" value={fmtDate(data.firstOrderAt)} />
               <Stat label="Último pedido" value={fmtDate(data.lastOrderAt)} />
             </dl>
+
+            {loyaltyActive && (
+              <div className="-mx-4 mt-4 border-t border-neutral-100 pt-3">
+                <p className="mb-1 px-4 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                  Fidelización
+                </p>
+                <ClientDetail customerId={id} />
+              </div>
+            )}
 
             {data.addresses.length > 0 && (
               <div className="mt-4 border-t border-neutral-100 pt-4">

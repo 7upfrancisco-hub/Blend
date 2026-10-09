@@ -673,6 +673,105 @@ function StockSection({
   );
 }
 
+// Fidelización del pedido: el beneficio que usó y lo que sumó al progreso del
+// cliente. Si hizo falta (devolución), se puede anular lo que sumó; no cambia el
+// estado del pedido ni la facturación, y se hace una sola vez.
+function LoyaltySection({
+  order,
+  onReverted,
+}: {
+  order: OrderDTO;
+  onReverted: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function revert() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/loyalty/orders/${order.id}/reverse`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      onReverted();
+    } catch (err) {
+      setError((err as ApiError).message);
+      setBusy(false);
+    }
+  }
+
+  const canReverse = !!order.loyaltyAppliedAt && !order.loyaltyReversedAt;
+
+  return (
+    <div className="mt-4 border-t border-neutral-100 pt-3 text-sm">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+        Fidelización
+      </p>
+      {(order.loyaltyDiscount ?? 0) > 0 && (
+        <p className="text-neutral-600">
+          Usó el beneficio <b>{order.loyaltyProgramName}</b> (−
+          {formatCurrency(order.loyaltyDiscount ?? 0)}).
+        </p>
+      )}
+      {order.loyaltyReversedAt ? (
+        <p className="text-neutral-500">
+          Lo que este pedido sumó al cliente se anuló el {fmtDateTime(order.loyaltyReversedAt)}.
+        </p>
+      ) : order.loyaltyAppliedAt ? (
+        <p className="text-neutral-600">
+          Sumó al progreso del cliente el {fmtDateTime(order.loyaltyAppliedAt)}.
+        </p>
+      ) : null}
+      {canReverse &&
+        (!open ? (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="mt-2 rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100"
+          >
+            Anular puntos
+          </button>
+        ) : (
+          <div className="mt-2 space-y-2">
+            <p className="text-xs text-neutral-500">
+              Resta lo que este pedido le sumó al cliente y anula los beneficios que desbloqueó y
+              todavía no usó. Si alguno ya lo usó, queda como está. No cambia el estado del pedido
+              ni la facturación, y se puede hacer una sola vez.
+            </p>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Motivo (por ejemplo: devolución del pedido)"
+              maxLength={150}
+              className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+            />
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={revert}
+                disabled={busy || reason.trim().length < 3}
+                className="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                {busy ? "Anulando..." : "Confirmar anulación"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="text-xs font-medium text-neutral-500 hover:underline"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+}
+
 function DetailsModal({
   order,
   onClose,
@@ -785,6 +884,9 @@ function DetailsModal({
 
       {order.stockAppliedAt && (
         <StockSection order={order} onReverted={onReverted} />
+      )}
+      {((order.loyaltyDiscount ?? 0) > 0 || order.loyaltyAppliedAt) && (
+        <LoyaltySection order={order} onReverted={onReverted} />
       )}
     </ModalShell>
   );

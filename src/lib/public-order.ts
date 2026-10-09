@@ -40,6 +40,10 @@ export function toPublicOrder(order: OrderWithRelations): PublicOrderDTO {
       title: d.title,
       amount: d.amount,
     })),
+    loyaltyReward:
+      order.loyaltyDiscount > 0
+        ? { discountAmount: order.loyaltyDiscount, programName: order.loyaltyProgramName ?? "" }
+        : null,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
   };
