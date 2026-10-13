@@ -10,7 +10,9 @@ import AddressAutocomplete, {
 } from "@/components/AddressAutocomplete";
 import { useCartStore, cartSubtotal } from "@/lib/cart-store";
 import { fmtDay } from "@/lib/billing-shared";
+import BlendCoin from "@/components/BlendCoin";
 import { rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
+import { coinsText } from "@/lib/coins";
 import { loadLoyaltyIdentity, recalledLoyaltyCode, saveLoyaltyIdentity } from "@/lib/loyalty-client";
 import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
 import {
@@ -212,6 +214,10 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     [pricingLines, orderType, provider, baseDeliveryFee, discountRules]
   );
 
+  // Si el beneficio aplicado es un descuento fijo, se le muestra al cliente en coins.
+  const appliedRewardDto = appliedReward ? benefits?.find((r) => r.id === appliedReward.rewardId) : undefined;
+  const appliedRewardCoins =
+    appliedRewardDto?.rewardType === "FIXED" ? coinsText(appliedRewardDto.rewardValue) : null;
   const couponDiscountAmount = appliedCoupon?.discountAmount ?? 0;
   const rewardDiscountAmount = appliedReward?.discountAmount ?? 0;
   const deliveryFee = automatic.deliveryFee;
@@ -702,7 +708,10 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                 <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2 text-sm">
                   <span className="text-fg">
                     <span className="font-semibold text-accent">{appliedReward.programName}</span>{" "}
-                    aplicado: −{formatCurrency(appliedReward.discountAmount)}
+                    aplicado:{" "}
+                    {appliedRewardCoins
+                      ? `usás ${appliedRewardCoins} (−${formatCurrency(appliedReward.discountAmount)})`
+                      : `−${formatCurrency(appliedReward.discountAmount)}`}
                   </span>
                   <button
                     type="button"
@@ -749,8 +758,9 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                       disabled={applyingReward}
                       className="rounded-lg border border-line px-3 py-2 text-left transition hover:bg-surface-2 disabled:opacity-60"
                     >
-                      <span className="block text-sm font-semibold text-accent">
-                        {rewardShort(r.rewardType, r.rewardValue)}{" "}
+                      <span className="flex items-center gap-2 text-sm font-semibold text-accent">
+                        {r.rewardType === "FIXED" && <BlendCoin size={20} />}
+                        {rewardShort(r.rewardType, r.rewardValue, true)}{" "}
                         <span className="font-normal text-fg">· {r.programName}</span>
                       </span>
                       <span className="block text-xs text-muted">

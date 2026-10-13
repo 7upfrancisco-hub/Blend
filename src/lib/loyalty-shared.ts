@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/types";
+import { coinsText } from "@/lib/coins";
 
 // Tipos y textos de Fidelización (Fase 35) que usan el panel, la carta y el
 // checkout. Sin imports de server: se usa desde el cliente.
@@ -92,16 +93,22 @@ export interface CustomerLoyaltyDTO {
   history?: import("@/lib/loyalty-panel-shared").LoyaltyHistoryItemDTO[];
 }
 
-// "$ 8.000 de descuento" / "20% de descuento"
-export function rewardLabel(type: LoyaltyRewardType, value: number): string {
-  return type === "FIXED"
-    ? `${formatCurrency(value)} de descuento`
-    : `${value.toLocaleString("es-AR")}% de descuento`;
+// "$ 8.000 de descuento" / "20% de descuento". Con `asCoins` (lo que ve el cliente),
+// el descuento fijo se muestra en Blend Coins: "80 coins". Los porcentajes no cambian.
+export function rewardLabel(type: LoyaltyRewardType, value: number, asCoins = false): string {
+  if (type === "FIXED") return asCoins ? coinsText(value) : `${formatCurrency(value)} de descuento`;
+  return `${value.toLocaleString("es-AR")}% de descuento`;
 }
 
-// "$ 8.000 OFF" / "20% OFF" (versión corta para tarjetas)
-export function rewardShort(type: LoyaltyRewardType, value: number): string {
-  return type === "FIXED" ? `${formatCurrency(value)} OFF` : `${value.toLocaleString("es-AR")}% OFF`;
+// "$ 8.000 OFF" / "20% OFF" (versión corta para tarjetas); "80 coins" para el cliente.
+export function rewardShort(type: LoyaltyRewardType, value: number, asCoins = false): string {
+  if (type === "FIXED") return asCoins ? coinsText(value) : `${formatCurrency(value)} OFF`;
+  return `${value.toLocaleString("es-AR")}% OFF`;
+}
+
+// Para el panel del local, que ve los dos valores: "$ 8.000 (80 coins)" / "20% OFF".
+export function rewardBoth(type: LoyaltyRewardType, value: number): string {
+  return type === "FIXED" ? `${formatCurrency(value)} (${coinsText(value)})` : `${value.toLocaleString("es-AR")}% OFF`;
 }
 
 // "5 compras" / "$ 100.000"
@@ -119,13 +126,20 @@ export function daysLabel(enabledDays: number[]): string {
 }
 
 // Cuánto le falta al cliente para el beneficio, en palabras.
-export function remainingLabel(p: Pick<LoyaltyProgressDTO, "type" | "goal" | "value" | "rewardType" | "rewardValue">): string {
+export function remainingLabel(
+  p: Pick<LoyaltyProgressDTO, "type" | "goal" | "value" | "rewardType" | "rewardValue">,
+  asCoins = false
+): string {
   const left = Math.max(0, p.goal - p.value);
   const what =
     p.type === "PURCHASES"
       ? `${Math.ceil(left)} ${Math.ceil(left) === 1 ? "compra" : "compras"}`
       : formatCurrency(Math.ceil(left));
-  return `Te falta${p.type === "PURCHASES" && Math.ceil(left) !== 1 ? "n" : ""} ${what} para desbloquear ${rewardShort(p.rewardType, p.rewardValue)}.`;
+  const goal =
+    asCoins && p.rewardType === "FIXED"
+      ? `ganar ${coinsText(p.rewardValue)}`
+      : `desbloquear ${rewardShort(p.rewardType, p.rewardValue)}`;
+  return `Te falta${p.type === "PURCHASES" && Math.ceil(left) !== 1 ? "n" : ""} ${what} para ${goal}.`;
 }
 
 // Lo mínimo que hace falta de un programa para explicarlo al cliente.
@@ -142,13 +156,23 @@ export interface ProgramRuleInfo {
 }
 
 // "Cada compra de $ 15.000 o más suma 1. Al completar 5 compras: $ 8.000 OFF."
-export function programRuleText(p: ProgramRuleInfo): string {
+// Con `asCoins` (lo que ve el cliente): "... Al completar 5 compras ganás 80 coins."
+export function programRuleText(p: ProgramRuleInfo, asCoins = false): string {
   const min = p.minPurchase > 0 ? ` de ${formatCurrency(p.minPurchase)} o más` : "";
-  if (p.type === "PURCHASES") {
-    return `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal)}: ${rewardShort(p.rewardType, p.rewardValue)}.`;
-  }
-  return `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal)}: ${rewardShort(p.rewardType, p.rewardValue)}.`;
+  const when =
+    p.type === "PURCHASES"
+      ? `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal)}`
+      : `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal)}`;
+  const reward =
+    asCoins && p.rewardType === "FIXED"
+      ? ` ganás ${coinsText(p.rewardValue)}.`
+      : `: ${rewardShort(p.rewardType, p.rewardValue)}.`;
+  return when + reward;
 }
+
+// Lo que se le aclara al cliente sobre los coins (en el panel "Mis beneficios").
+export const COINS_NOTE =
+  "1 coin = $ 100 de descuento. Los coins no se canjean por efectivo, no se pueden transferir y vencen.";
 
 // "Pedido mínimo para usarlo: $ 20.000 · Vence a los 30 días · Lunes y Martes"
 export function programConditionsText(p: ProgramRuleInfo): string {

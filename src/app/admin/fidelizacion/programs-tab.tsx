@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { fmtDay } from "@/lib/billing-shared";
+import BlendCoin from "@/components/BlendCoin";
+import { coinsText } from "@/lib/coins";
 import {
   type LoyaltyProgramDTO,
   type LoyaltyProgramStatus,
@@ -216,6 +218,12 @@ function ProgramCard({
             <span className="text-xs text-neutral-400">{LOYALTY_PROGRAM_TYPE_LABELS[p.type]}</span>
           </div>
           <p className="mt-1 text-sm text-neutral-700">{programRuleText(p)}</p>
+          {p.rewardType === "FIXED" && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-neutral-500">
+              <BlendCoin size={16} />
+              Tu cliente lo ve como <b className="text-neutral-700">{coinsText(p.rewardValue)}</b>
+            </p>
+          )}
           <p className="mt-0.5 text-xs text-neutral-400">
             {programConditionsText(p)}
             {!p.repeatable && " · Se gana una sola vez por cliente"}
@@ -423,7 +431,12 @@ function ProgramForm({
             placeholder={d.rewardType === "FIXED" ? "Ej: 8000" : "Ej: 20"}
             className={input}
           />
-          <p className={hint}>El descuento es sobre los productos; nunca toca el envío.</p>
+          <p className={hint}>
+            El descuento es sobre los productos; nunca toca el envío.
+            {d.rewardType === "FIXED" && num(d.rewardValue) > 0 && (
+              <> Tu cliente lo ve como <b>{coinsText(num(d.rewardValue))}</b> (100 pesos = 1 coin).</>
+            )}
+          </p>
         </div>
       </div>
 
@@ -493,7 +506,10 @@ function ProgramForm({
         <div className="rounded-xl bg-neutral-50 px-4 py-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">Así lo ve tu cliente</p>
           <p className="mt-1 text-sm font-semibold text-navy-900">{preview.name || "(sin nombre)"}</p>
-          <p className="text-sm text-neutral-700">{programRuleText(preview)}</p>
+          <p className="flex items-start gap-2 text-sm text-neutral-700">
+            {preview.rewardType === "FIXED" && <BlendCoin size={18} className="mt-0.5" />}
+            <span>{programRuleText(preview, true)}</span>
+          </p>
           <p className="text-xs text-neutral-400">{programConditionsText(preview)}</p>
         </div>
       )}

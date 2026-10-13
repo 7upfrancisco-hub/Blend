@@ -7,7 +7,7 @@ import { formatCurrency } from "@/types";
 import {
   type LoyaltyRewardState,
   LOYALTY_REWARD_STATE_LABELS,
-  rewardShort,
+  rewardBoth,
 } from "@/lib/loyalty-shared";
 import { type LoyaltyRewardsPageDTO, prettyPhone } from "@/lib/loyalty-panel-shared";
 
@@ -114,7 +114,7 @@ export default function RewardsTab() {
                       <span className="block text-xs text-neutral-400">{prettyPhone(r.customerPhone)}</span>
                     </td>
                     <td className="px-4 py-3 text-neutral-700">
-                      <b>{rewardShort(r.rewardType, r.rewardValue)}</b>
+                      <b>{rewardBoth(r.rewardType, r.rewardValue)}</b>
                       <span className="block text-xs text-neutral-400">{r.programName}</span>
                     </td>
                     <td className="px-4 py-3">

@@ -7,6 +7,7 @@ import { isValidHex, suggestOnAccent } from "@/lib/theme-color";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallPwa from "@/components/InstallPwa";
 import LoyaltyPanel, { type PanelProgram } from "@/components/LoyaltyPanel";
+import BlendCoin from "@/components/BlendCoin";
 import { programRuleText } from "@/lib/loyalty-shared";
 import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
 import {
@@ -287,14 +288,17 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
           onClick={() => setLoyaltyOpen(true)}
           className="flex w-full items-center justify-between gap-3 border-b border-line bg-accent/10 px-6 py-3 text-left transition hover:bg-accent/15"
         >
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-accent">
-              {storeInfo.loyaltyPrograms.length === 1
-                ? storeInfo.loyaltyPrograms[0].name
-                : "Beneficios para clientes"}
-            </span>
-            <span className="block truncate text-xs text-muted">
-              {programRuleText(storeInfo.loyaltyPrograms[0])}
+          <span className="flex min-w-0 items-center gap-3">
+            <BlendCoin size={32} />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-accent">
+                {storeInfo.loyaltyPrograms.length === 1
+                  ? storeInfo.loyaltyPrograms[0].name
+                  : "Beneficios para clientes"}
+              </span>
+              <span className="block truncate text-xs text-muted">
+                {programRuleText(storeInfo.loyaltyPrograms[0], true)}
+              </span>
             </span>
           </span>
           <span className="shrink-0 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-semibold text-on-accent">

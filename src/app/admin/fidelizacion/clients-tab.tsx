@@ -8,8 +8,8 @@ import type { CustomerLoyaltyDTO } from "@/lib/loyalty-shared";
 import {
   LOYALTY_REWARD_STATE_LABELS,
   goalLabel,
+  rewardBoth,
   rewardConditionsText,
-  rewardShort,
 } from "@/lib/loyalty-shared";
 import {
   type LoyaltyClientRowDTO,
@@ -239,7 +239,7 @@ export function ClientDetail({ customerId }: { customerId: string }) {
                 <li key={r.id} className="rounded-lg bg-white px-3 py-2 text-sm shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
-                      <b>{rewardShort(r.rewardType, r.rewardValue)}</b>{" "}
+                      <b>{rewardBoth(r.rewardType, r.rewardValue)}</b>{" "}
                       <span className="text-neutral-500">· {r.programName}</span>
                     </span>
                     <span className="text-xs text-neutral-500">

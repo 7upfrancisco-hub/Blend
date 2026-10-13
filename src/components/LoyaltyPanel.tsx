@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import BlendCoin from "@/components/BlendCoin";
 import { fmtDay } from "@/lib/billing-shared";
 import { formatCurrency } from "@/types";
 import {
   type LoyaltyRewardDTO,
+  COINS_NOTE,
   LOYALTY_REWARD_STATE_LABELS,
   goalLabel,
   programConditionsText,
   programRuleText,
   remainingLabel,
   rewardConditionsText,
+  rewardLabel,
   rewardShort,
 } from "@/lib/loyalty-shared";
 import {
@@ -63,7 +66,13 @@ export default function LoyaltyPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Número del último intento: si el cliente envía el formulario mientras todavía
+  // vuelve la entrada automática con lo guardado en el navegador, la respuesta vieja
+  // (que puede fallar) no tiene que pisar a la nueva.
+  const attempt = useRef(0);
+
   async function load(p: string, c: string) {
+    const mine = ++attempt.current;
     setLoading(true);
     setError(null);
     try {
@@ -71,13 +80,15 @@ export default function LoyaltyPanel({
         method: "POST",
         body: JSON.stringify({ phone: p, code: c }),
       });
+      if (mine !== attempt.current) return;
       saveLoyaltyIdentity(tenantSlug, { phone: p, code: c });
       setData(result);
     } catch (err) {
+      if (mine !== attempt.current) return;
       setData(null);
       setError((err as ApiError).message);
     } finally {
-      setLoading(false);
+      if (mine === attempt.current) setLoading(false);
     }
   }
 
@@ -95,6 +106,7 @@ export default function LoyaltyPanel({
   }, [tenantSlug]);
 
   function logout() {
+    attempt.current++;
     clearLoyaltyIdentity(tenantSlug);
     setData(null);
     setPhone("");
@@ -119,7 +131,10 @@ export default function LoyaltyPanel({
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-surface p-6 shadow-xl sm:rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-fg">Mis beneficios</h2>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-fg">
+              <BlendCoin size={26} />
+              Mis beneficios
+            </h2>
             {data && <p className="text-sm text-muted">Hola, {data.firstName}</p>}
           </div>
           <button
@@ -138,11 +153,13 @@ export default function LoyaltyPanel({
               {programs.map((p) => (
                 <div key={p.id} className="rounded-xl border border-line bg-surface-2 p-4">
                   <p className="font-semibold text-accent">{p.name}</p>
-                  <p className="mt-1 text-sm text-fg">{programRuleText(p)}</p>
+                  <p className="mt-1 text-sm text-fg">{programRuleText(p, true)}</p>
                   <p className="mt-1 text-xs text-muted">{programConditionsText(p)}</p>
                 </div>
               ))}
             </div>
+
+            <p className="mb-4 text-xs text-muted">{COINS_NOTE}</p>
 
             <form onSubmit={submit} className="flex flex-col gap-3">
               <p className="text-sm text-muted">
@@ -183,8 +200,16 @@ export default function LoyaltyPanel({
                 </h3>
                 {available.map((r) => (
                   <div key={r.id} className="rounded-xl border-2 border-accent bg-accent/10 p-4">
-                    <p className="text-xl font-bold text-accent">{rewardShort(r.rewardType, r.rewardValue)}</p>
-                    <p className="text-sm text-fg">{r.programName}</p>
+                    <p className="flex items-center gap-2 text-xl font-bold text-accent">
+                      {r.rewardType === "FIXED" && <BlendCoin size={30} />}
+                      {rewardShort(r.rewardType, r.rewardValue, true)}
+                    </p>
+                    <p className="text-sm text-fg">
+                      {r.programName}
+                      {r.rewardType === "FIXED" && (
+                        <span className="text-muted"> · equivale a {rewardLabel(r.rewardType, r.rewardValue)}</span>
+                      )}
+                    </p>
                     <p className="mt-1 text-xs text-muted">
                       Vence el {fmtDay(r.expiresAt)}
                       {rewardConditionsText(r) && ` · ${rewardConditionsText(r)}`}
@@ -211,17 +236,20 @@ export default function LoyaltyPanel({
                       <>
                         <ProgressView type={p.type} goal={p.goal} value={value} />
                         <p className="mt-2 text-sm text-fg">
-                          {remainingLabel({
-                            type: p.type,
-                            goal: p.goal,
-                            value,
-                            rewardType: p.rewardType,
-                            rewardValue: p.rewardValue,
-                          })}
+                          {remainingLabel(
+                            {
+                              type: p.type,
+                              goal: p.goal,
+                              value,
+                              rewardType: p.rewardType,
+                              rewardValue: p.rewardValue,
+                            },
+                            true
+                          )}
                         </p>
                       </>
                     )}
-                    <p className="mt-1 text-xs text-muted">{programRuleText(p)}</p>
+                    <p className="mt-1 text-xs text-muted">{programRuleText(p, true)}</p>
                   </div>
                 );
               })}
@@ -234,7 +262,7 @@ export default function LoyaltyPanel({
                   {history.map((r) => (
                     <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-muted">
                       <span>
-                        {rewardShort(r.rewardType, r.rewardValue)} · {r.programName}
+                        {rewardShort(r.rewardType, r.rewardValue, true)} · {r.programName}
                       </span>
                       <span className="shrink-0 text-xs">
                         {LOYALTY_REWARD_STATE_LABELS[r.state]}
@@ -246,6 +274,8 @@ export default function LoyaltyPanel({
                 </ul>
               </section>
             )}
+
+            <p className="text-xs text-muted">{COINS_NOTE}</p>
 
             <button
               type="button"
