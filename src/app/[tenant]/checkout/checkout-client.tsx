@@ -11,7 +11,7 @@ import AddressAutocomplete, {
 import { useCartStore, cartSubtotal } from "@/lib/cart-store";
 import { fmtDay } from "@/lib/billing-shared";
 import BlendCoin from "@/components/BlendCoin";
-import { rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
+import { COINS_NOTE, rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
 import { coinsText } from "@/lib/coins";
 import { loadLoyaltyIdentity, recalledLoyaltyCode, saveLoyaltyIdentity } from "@/lib/loyalty-client";
 import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
@@ -710,7 +710,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                     <span className="font-semibold text-accent">{appliedReward.programName}</span>{" "}
                     aplicado:{" "}
                     {appliedRewardCoins
-                      ? `usás ${appliedRewardCoins} (−${formatCurrency(appliedReward.discountAmount)})`
+                      ? `usás ${appliedRewardCoins}`
                       : `−${formatCurrency(appliedReward.discountAmount)}`}
                   </span>
                   <button
@@ -765,13 +765,14 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
                       </span>
                       <span className="block text-xs text-muted">
                         Vence el {fmtDay(r.expiresAt)}
-                        {rewardConditionsText(r) && ` · ${rewardConditionsText(r)}`}
+                        {rewardConditionsText(r, true) && ` · ${rewardConditionsText(r, true)}`}
                       </span>
                     </button>
                   ))}
                 </div>
               )}
               {benefitsError && <p className="text-sm text-red-500">{benefitsError}</p>}
+              {(benefits !== null || appliedReward) && <p className="text-xs text-muted">{COINS_NOTE}</p>}
             </section>
           )}
 

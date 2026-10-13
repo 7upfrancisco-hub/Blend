@@ -6,6 +6,7 @@ import type { LoyaltyProgram, LoyaltyReward } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isIntegrationActive } from "@/lib/integrations";
 import { normalizeArPhone } from "@/lib/phone";
+import { coinsText } from "@/lib/coins";
 import {
   clearLimit,
   isBlocked,
@@ -609,7 +610,7 @@ export async function priceReward(
     return {
       ok: false,
       status: 409,
-      error: `Ese beneficio se usa en pedidos de al menos $ ${reward.minRedeem.toLocaleString("es-AR")}.`,
+      error: `Ese beneficio se usa en pedidos de al menos ${coinsText(reward.minRedeem)}.`,
     };
   }
 

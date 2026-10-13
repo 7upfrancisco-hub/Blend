@@ -1,5 +1,5 @@
 import { formatCurrency } from "@/types";
-import { coinsText } from "@/lib/coins";
+import { coinsText, coinsTextUp, isOneCoinUp } from "@/lib/coins";
 
 // Tipos y textos de Fidelización (Fase 35) que usan el panel, la carta y el
 // checkout. Sin imports de server: se usa desde el cliente.
@@ -112,10 +112,12 @@ export function rewardBoth(type: LoyaltyRewardType, value: number): string {
 }
 
 // "5 compras" / "$ 100.000"
-export function goalLabel(type: LoyaltyProgramType, goal: number): string {
+export function goalLabel(type: LoyaltyProgramType, goal: number, asCoins = false): string {
   return type === "PURCHASES"
     ? `${goal.toLocaleString("es-AR")} ${goal === 1 ? "compra" : "compras"}`
-    : formatCurrency(goal);
+    : asCoins
+      ? coinsText(goal)
+      : formatCurrency(goal);
 }
 
 // "Todos los días" / "Lunes, Martes y Jueves"
@@ -131,15 +133,20 @@ export function remainingLabel(
   asCoins = false
 ): string {
   const left = Math.max(0, p.goal - p.value);
+  const coinsMode = asCoins && p.type === "AMOUNT";
   const what =
     p.type === "PURCHASES"
       ? `${Math.ceil(left)} ${Math.ceil(left) === 1 ? "compra" : "compras"}`
-      : formatCurrency(Math.ceil(left));
+      : coinsMode
+        ? coinsTextUp(left)
+        : formatCurrency(Math.ceil(left));
+  // "Te falta 1 compra" / "Te faltan 3 compras"; con coins, singular solo si es 1 coin.
+  const plural = p.type === "PURCHASES" ? Math.ceil(left) !== 1 : coinsMode ? !isOneCoinUp(left) : false;
   const goal =
     asCoins && p.rewardType === "FIXED"
       ? `ganar ${coinsText(p.rewardValue)}`
       : `desbloquear ${rewardShort(p.rewardType, p.rewardValue)}`;
-  return `Te falta${p.type === "PURCHASES" && Math.ceil(left) !== 1 ? "n" : ""} ${what} para ${goal}.`;
+  return `Te falta${plural ? "n" : ""} ${what} para ${goal}.`;
 }
 
 // Lo mínimo que hace falta de un programa para explicarlo al cliente.
@@ -158,11 +165,12 @@ export interface ProgramRuleInfo {
 // "Cada compra de $ 15.000 o más suma 1. Al completar 5 compras: $ 8.000 OFF."
 // Con `asCoins` (lo que ve el cliente): "... Al completar 5 compras ganás 80 coins."
 export function programRuleText(p: ProgramRuleInfo, asCoins = false): string {
-  const min = p.minPurchase > 0 ? ` de ${formatCurrency(p.minPurchase)} o más` : "";
+  const min =
+    p.minPurchase > 0 ? ` de ${asCoins ? coinsText(p.minPurchase) : formatCurrency(p.minPurchase)} o más` : "";
   const when =
     p.type === "PURCHASES"
-      ? `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal)}`
-      : `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal)}`;
+      ? `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal, asCoins)}`
+      : `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal, asCoins)}`;
   const reward =
     asCoins && p.rewardType === "FIXED"
       ? ` ganás ${coinsText(p.rewardValue)}.`
@@ -175,18 +183,18 @@ export const COINS_NOTE =
   "1 coin = $ 100 de descuento. Los coins no se canjean por efectivo, no se pueden transferir y vencen.";
 
 // "Pedido mínimo para usarlo: $ 20.000 · Vence a los 30 días · Lunes y Martes"
-export function programConditionsText(p: ProgramRuleInfo): string {
+export function programConditionsText(p: ProgramRuleInfo, asCoins = false): string {
   const parts: string[] = [];
-  if (p.minRedeem > 0) parts.push(`Pedido mínimo para usarlo: ${formatCurrency(p.minRedeem)}`);
+  if (p.minRedeem > 0) parts.push(`Pedido mínimo para usarlo: ${asCoins ? coinsText(p.minRedeem) : formatCurrency(p.minRedeem)}`);
   parts.push(`Dura ${p.validDays} ${p.validDays === 1 ? "día" : "días"} desde que se desbloquea`);
   if (p.enabledDays.length > 0 && p.enabledDays.length < 7) parts.push(`Se usa ${daysLabel(p.enabledDays)}`);
   return parts.join(" · ");
 }
 
 // Condiciones de un beneficio ya emitido (sin la vigencia, que tiene fecha propia).
-export function rewardConditionsText(r: { minRedeem: number; enabledDays: number[] }): string {
+export function rewardConditionsText(r: { minRedeem: number; enabledDays: number[] }, asCoins = false): string {
   const parts: string[] = [];
-  if (r.minRedeem > 0) parts.push(`Pedido mínimo: ${formatCurrency(r.minRedeem)}`);
+  if (r.minRedeem > 0) parts.push(`Pedido mínimo: ${asCoins ? coinsText(r.minRedeem) : formatCurrency(r.minRedeem)}`);
   if (r.enabledDays.length > 0 && r.enabledDays.length < 7) parts.push(`Solo ${daysLabel(r.enabledDays)}`);
   return parts.join(" · ");
 }

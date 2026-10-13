@@ -510,7 +510,7 @@ function ProgramForm({
             {preview.rewardType === "FIXED" && <BlendCoin size={18} className="mt-0.5" />}
             <span>{programRuleText(preview, true)}</span>
           </p>
-          <p className="text-xs text-neutral-400">{programConditionsText(preview)}</p>
+          <p className="text-xs text-neutral-400">{programConditionsText(preview, true)}</p>
         </div>
       )}
 

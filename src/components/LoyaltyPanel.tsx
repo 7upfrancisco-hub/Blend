@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import BlendCoin from "@/components/BlendCoin";
 import { fmtDay } from "@/lib/billing-shared";
+import { coinsText, formatCoins } from "@/lib/coins";
 import { formatCurrency } from "@/types";
 import {
   type LoyaltyRewardDTO,
@@ -14,7 +15,6 @@ import {
   programRuleText,
   remainingLabel,
   rewardConditionsText,
-  rewardLabel,
   rewardShort,
 } from "@/lib/loyalty-shared";
 import {
@@ -154,7 +154,7 @@ export default function LoyaltyPanel({
                 <div key={p.id} className="rounded-xl border border-line bg-surface-2 p-4">
                   <p className="font-semibold text-accent">{p.name}</p>
                   <p className="mt-1 text-sm text-fg">{programRuleText(p, true)}</p>
-                  <p className="mt-1 text-xs text-muted">{programConditionsText(p)}</p>
+                  <p className="mt-1 text-xs text-muted">{programConditionsText(p, true)}</p>
                 </div>
               ))}
             </div>
@@ -204,15 +204,10 @@ export default function LoyaltyPanel({
                       {r.rewardType === "FIXED" && <BlendCoin size={30} />}
                       {rewardShort(r.rewardType, r.rewardValue, true)}
                     </p>
-                    <p className="text-sm text-fg">
-                      {r.programName}
-                      {r.rewardType === "FIXED" && (
-                        <span className="text-muted"> · equivale a {rewardLabel(r.rewardType, r.rewardValue)}</span>
-                      )}
-                    </p>
+                    <p className="text-sm text-fg">{r.programName}</p>
                     <p className="mt-1 text-xs text-muted">
                       Vence el {fmtDay(r.expiresAt)}
-                      {rewardConditionsText(r) && ` · ${rewardConditionsText(r)}`}
+                      {rewardConditionsText(r, true) && ` · ${rewardConditionsText(r, true)}`}
                     </p>
                     <p className="mt-1 text-xs text-muted">
                       Lo aplicás al finalizar tu compra.
@@ -266,7 +261,7 @@ export default function LoyaltyPanel({
                       </span>
                       <span className="shrink-0 text-xs">
                         {LOYALTY_REWARD_STATE_LABELS[r.state]}
-                        {r.state === "USED" && r.discountAmount != null && ` (−${formatCurrency(r.discountAmount)})`}
+                        {r.state === "USED" && r.rewardType === "PERCENT" && r.discountAmount != null && ` (−${formatCurrency(r.discountAmount)})`}
                         {r.state === "EXPIRED" && ` el ${fmtDay(r.expiresAt)}`}
                       </span>
                     </li>
@@ -322,7 +317,7 @@ function ProgressView({ type, goal, value }: { type: "PURCHASES" | "AMOUNT"; goa
       <p className="mt-1 text-sm font-semibold text-fg">
         {type === "PURCHASES"
           ? `${Math.floor(value)} de ${goalLabel(type, goal)}`
-          : `${formatCurrency(value)} de ${formatCurrency(goal)}`}
+          : `${formatCoins(value)} de ${coinsText(goal)}`}
       </p>
     </div>
   );
