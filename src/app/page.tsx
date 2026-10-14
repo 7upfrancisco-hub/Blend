@@ -1,11 +1,36 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import BlendLogo from "@/components/BlendLogo";
 import { formatCurrency } from "@/types";
 import { getGeneralTiers, pickTier, type Tier } from "@/lib/billing";
 import { planRangeLabel } from "@/lib/billing-shared";
 import { blendWhatsappLink } from "@/lib/blend-contact";
+import { baseUrl } from "@/lib/base-url";
 
 export const dynamic = "force-dynamic";
+
+// Vista previa al compartir el link (WhatsApp, redes): imagen de Blend. Sin esto
+// los chats caían al ícono de la app, que es el del local "singleton" (Rowlys).
+const SHARE_TITLE = "Blend";
+const SHARE_DESCRIPTION = "Menú digital y comanda para locales gastronómicos";
+// URL absoluta a propósito: los chats no resuelven una relativa contra el dominio
+// correcto en todos los casos.
+const SHARE_IMAGE = `${baseUrl()}/blend-og.png`;
+export const metadata: Metadata = {
+  openGraph: {
+    type: "website",
+    siteName: "Blend",
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    images: [{ url: SHARE_IMAGE, width: 1200, height: 630, alt: "Blend" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    images: [SHARE_IMAGE],
+  },
+};
 
 // Portada de Blend (la plataforma, no un local): página comercial para
 // locales interesados + acceso "Ingresar" para los que ya son clientes. Los
