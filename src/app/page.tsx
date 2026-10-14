@@ -15,7 +15,7 @@ const SHARE_TITLE = "Blend";
 const SHARE_DESCRIPTION = "Menú digital y comanda para locales gastronómicos";
 // URL absoluta a propósito: los chats no resuelven una relativa contra el dominio
 // correcto en todos los casos.
-const SHARE_IMAGE = `${baseUrl()}/blend-og.png`;
+const SHARE_IMAGE = `${baseUrl()}/blend-logo.png`;
 export const metadata: Metadata = {
   openGraph: {
     type: "website",
