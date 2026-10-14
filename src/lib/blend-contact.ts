@@ -4,8 +4,8 @@
 // (solo "Ingresar"). El primero es el principal (botones del encabezado y de
 // Integraciones); la sección de contacto muestra todos.
 export const BLEND_WHATSAPPS: { number: string; display: string }[] = [
-  { number: "5493462376810", display: "3462 37-6810" },
   { number: "5493462652142", display: "3462 65-2142" },
+  { number: "5493462376810", display: "3462 37-6810" },
 ];
 
 // Mail de contacto. Vacío = no se muestra.
