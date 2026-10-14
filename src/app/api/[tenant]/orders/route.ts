@@ -39,6 +39,12 @@ export async function POST(
     );
   }
 
+  // En la carta el email es obligatorio: junto con el teléfono es cómo el cliente
+  // ve su avance y usa sus beneficios (el pedido manual del local no lo exige).
+  if (!parsed.data.customerEmail) {
+    return NextResponse.json({ error: "Falta tu email." }, { status: 400 });
+  }
+
   const phoneKey =
     normalizeArPhone(parsed.data.customerPhone) ?? parsed.data.customerPhone.replace(/\D/g, "");
   const [byPhone, byIp] = await Promise.all([
@@ -52,8 +58,8 @@ export async function POST(
     );
   }
 
-  // Con un beneficio de fidelización el pedido trae el código del cliente: los
-  // intentos con código incorrecto se cuentan igual que en "Mis beneficios".
+  // Con un beneficio de fidelización el cliente se identifica con su teléfono y su
+  // email: los intentos con un email incorrecto se cuentan igual que en "Mis beneficios".
   const usesReward = !!parsed.data.loyaltyRewardId;
   const ip = clientIp(request);
   if (usesReward) {

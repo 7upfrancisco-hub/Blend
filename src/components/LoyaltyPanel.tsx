@@ -5,16 +5,11 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import BlendCoin from "@/components/BlendCoin";
 import { fmtDay } from "@/lib/billing-shared";
 import { coinsText, formatCoins } from "@/lib/coins";
-import { formatCurrency } from "@/types";
 import {
   type LoyaltyRewardDTO,
-  COINS_NOTE,
-  LOYALTY_REWARD_STATE_LABELS,
   earnedRewardPesos,
-  isEarnMode,
   goalLabel,
-  programConditionsText,
-  programRuleText,
+  isEarnMode,
   remainingLabel,
   rewardConditionsText,
   rewardShort,
@@ -22,13 +17,13 @@ import {
 import {
   clearLoyaltyIdentity,
   loadLoyaltyIdentity,
-  recalledLoyaltyCode,
   saveLoyaltyIdentity,
 } from "@/lib/loyalty-client";
 
-// "Mis beneficios" de la carta (Fidelización). El cliente se identifica con su
-// teléfono y su código; ve su avance en cada programa, los beneficios que ganó y
-// un historial corto. Usa el tema del storefront (colores de marca del local).
+// "Mis beneficios" de la carta (Fidelización). El cliente escribe el teléfono y el
+// email de sus pedidos y ve una barra con su avance en cada programa (y los
+// beneficios que ya puede usar). Sin reglas ni explicaciones: lo único que importa
+// es cuánto lleva y cuánto le falta. Usa el tema del storefront (colores de marca).
 
 export interface PanelProgram {
   id: string;
@@ -63,7 +58,7 @@ export default function LoyaltyPanel({
   onClose: () => void;
 }) {
   const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
   const [data, setData] = useState<MyBenefits | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,22 +68,28 @@ export default function LoyaltyPanel({
   // (que puede fallar) no tiene que pisar a la nueva.
   const attempt = useRef(0);
 
-  async function load(p: string, c: string) {
+  async function load(p: string, e: string, auto = false) {
     const mine = ++attempt.current;
     setLoading(true);
     setError(null);
     try {
       const result = await apiFetch<MyBenefits>(`/api/${tenantSlug}/loyalty/me`, {
         method: "POST",
-        body: JSON.stringify({ phone: p, code: c }),
+        body: JSON.stringify({ phone: p, email: e }),
       });
       if (mine !== attempt.current) return;
-      saveLoyaltyIdentity(tenantSlug, { phone: p, code: c });
+      saveLoyaltyIdentity(tenantSlug, { phone: p, email: e });
       setData(result);
     } catch (err) {
       if (mine !== attempt.current) return;
       setData(null);
-      setError((err as ApiError).message);
+      if (auto) {
+        // Lo recordado ya no sirve (por ejemplo, el local corrigió el email): se vuelve
+        // al formulario sin mostrar un error que el cliente no provocó.
+        clearLoyaltyIdentity(tenantSlug);
+      } else {
+        setError((err as ApiError).message);
+      }
     } finally {
       if (mine === attempt.current) setLoading(false);
     }
@@ -99,10 +100,8 @@ export default function LoyaltyPanel({
     const saved = loadLoyaltyIdentity(tenantSlug);
     if (saved) {
       setPhone(saved.phone);
-      setCode(saved.code);
-      load(saved.phone, saved.code);
-    } else {
-      setCode(recalledLoyaltyCode(tenantSlug));
+      setEmail(saved.email);
+      load(saved.phone, saved.email, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantSlug]);
@@ -112,21 +111,20 @@ export default function LoyaltyPanel({
     clearLoyaltyIdentity(tenantSlug);
     setData(null);
     setPhone("");
-    setCode("");
+    setEmail("");
     setError(null);
   }
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!phone.trim() || !code.trim()) {
-      setError("Completá tu teléfono y tu código.");
+  function submit(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!phone.trim() || !email.trim()) {
+      setError("Completá tu teléfono y tu email.");
       return;
     }
-    load(phone.trim(), code.trim());
+    load(phone.trim(), email.trim());
   }
 
   const available = data?.rewards.filter((r) => r.state === "AVAILABLE") ?? [];
-  const history = data?.rewards.filter((r) => r.state !== "AVAILABLE") ?? [];
 
   return (
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/60 sm:items-center">
@@ -150,69 +148,51 @@ export default function LoyaltyPanel({
         </div>
 
         {!data ? (
-          <>
-            <div className="mb-5 flex flex-col gap-3">
-              {programs.map((p) => (
-                <div key={p.id} className="rounded-xl border border-line bg-surface-2 p-4">
-                  <p className="font-semibold text-accent">{p.name}</p>
-                  <p className="mt-1 text-sm text-fg">{programRuleText(p, true)}</p>
-                  <p className="mt-1 text-xs text-muted">{programConditionsText(p, true)}</p>
-                </div>
-              ))}
-            </div>
-
-            <p className="mb-4 text-xs text-muted">{COINS_NOTE}</p>
-
-            <form onSubmit={submit} className="flex flex-col gap-3">
-              <p className="text-sm text-muted">
-                Ingresá con tu teléfono y tu código para ver tus coins. Tu código está en el
-                seguimiento de tu pedido.
-              </p>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                inputMode="tel"
-                placeholder="Tu teléfono (el de tus pedidos)"
-                className={inputClass}
-              />
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                maxLength={12}
-                autoCapitalize="characters"
-                placeholder="Tu código de fidelización"
-                className={inputClass + " font-mono uppercase tracking-widest"}
-              />
-              {error && <p className="text-sm text-red-500">{error}</p>}
-              <button
-                type="submit"
-                disabled={loading}
-                className="rounded-lg bg-accent-solid px-4 py-3 font-semibold text-on-accent transition hover:bg-accent-solid-hover disabled:opacity-60"
-              >
-                {loading ? "Verificando..." : "Ver mis beneficios"}
-              </button>
-            </form>
-          </>
+          <form onSubmit={submit} className="flex flex-col gap-3">
+            <p className="text-sm text-muted">
+              Ingresá el teléfono y el email de tus pedidos para ver tu avance.
+            </p>
+            <input
+              value={phone}
+              onChange={(ev) => setPhone(ev.target.value)}
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="Tu teléfono"
+              className={inputClass}
+            />
+            <input
+              value={email}
+              onChange={(ev) => setEmail(ev.target.value)}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              placeholder="Tu email"
+              className={inputClass}
+            />
+            {error && <p className="text-sm text-red-500">{error}</p>}
+            <button
+              type="submit"
+              disabled={loading}
+              className="rounded-lg bg-accent-solid px-4 py-3 font-semibold text-on-accent transition hover:bg-accent-solid-hover disabled:opacity-60"
+            >
+              {loading ? "Verificando..." : "Ver mi avance"}
+            </button>
+          </form>
         ) : (
           <div className="flex flex-col gap-5">
             {available.length > 0 && (
               <section className="flex flex-col gap-2">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                  Para usar ahora
-                </h3>
                 {available.map((r) => (
                   <div key={r.id} className="rounded-xl border-2 border-accent bg-accent/10 p-4">
                     <p className="flex items-center gap-2 text-xl font-bold text-accent">
                       {r.rewardType === "FIXED" && <BlendCoin size={30} />}
                       {rewardShort(r.rewardType, r.rewardValue, true)}
                     </p>
-                    <p className="text-sm text-fg">{r.programName}</p>
+                    <p className="text-sm text-fg">¡Tenés este beneficio para usar! Lo aplicás al finalizar tu compra.</p>
                     <p className="mt-1 text-xs text-muted">
                       Vence el {fmtDay(r.expiresAt)}
                       {rewardConditionsText(r, true) && ` · ${rewardConditionsText(r, true)}`}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">
-                      Lo aplicás al finalizar tu compra.
                     </p>
                   </div>
                 ))}
@@ -220,7 +200,6 @@ export default function LoyaltyPanel({
             )}
 
             <section className="flex flex-col gap-3">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Tu avance</h3>
               {programs.map((p) => {
                 const prog = data.progress.find((x) => x.programId === p.id);
                 const value = prog?.value ?? 0;
@@ -231,12 +210,16 @@ export default function LoyaltyPanel({
                       <p className="mt-1 text-sm text-muted">¡Completaste este programa!</p>
                     ) : (
                       <>
-                        <ProgressView
+                        <ProgressBar
                           type={p.type}
                           goal={isEarnMode(p) ? p.rewardValue : p.goal}
-                          value={isEarnMode(p) ? earnedRewardPesos({ goal: p.goal, value, rewardValue: p.rewardValue }) : value}
+                          value={
+                            isEarnMode(p)
+                              ? earnedRewardPesos({ goal: p.goal, value, rewardValue: p.rewardValue })
+                              : value
+                          }
                         />
-                        <p className="mt-2 text-sm text-fg">
+                        <p className="mt-2 text-sm text-muted">
                           {remainingLabel(
                             {
                               type: p.type,
@@ -250,33 +233,10 @@ export default function LoyaltyPanel({
                         </p>
                       </>
                     )}
-                    <p className="mt-1 text-xs text-muted">{programRuleText(p, true)}</p>
                   </div>
                 );
               })}
             </section>
-
-            {history.length > 0 && (
-              <section className="flex flex-col gap-1">
-                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Historial</h3>
-                <ul className="flex flex-col divide-y divide-line text-sm">
-                  {history.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-muted">
-                      <span>
-                        {rewardShort(r.rewardType, r.rewardValue, true)} · {r.programName}
-                      </span>
-                      <span className="shrink-0 text-xs">
-                        {LOYALTY_REWARD_STATE_LABELS[r.state]}
-                        {r.state === "USED" && r.rewardType === "PERCENT" && r.discountAmount != null && ` (−${formatCurrency(r.discountAmount)})`}
-                        {r.state === "EXPIRED" && ` el ${fmtDay(r.expiresAt)}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <p className="text-xs text-muted">{COINS_NOTE}</p>
 
             <button
               type="button"
@@ -292,33 +252,13 @@ export default function LoyaltyPanel({
   );
 }
 
-// Puntitos para metas chicas de compras ("●●●●○"), barra para el resto.
-function ProgressView({ type, goal, value }: { type: "PURCHASES" | "AMOUNT"; goal: number; value: number }) {
-  if (type === "PURCHASES" && goal <= 12) {
-    const filled = Math.min(goal, Math.floor(value));
-    return (
-      <div className="mt-2 flex items-center gap-3">
-        <div className="flex gap-1.5" aria-hidden="true">
-          {Array.from({ length: goal }, (_, i) => (
-            <span
-              key={i}
-              className={
-                "h-4 w-4 rounded-full border-2 border-accent " + (i < filled ? "bg-accent-solid" : "bg-transparent")
-              }
-            />
-          ))}
-        </div>
-        <span className="text-sm font-semibold text-fg">
-          {filled} de {goalLabel(type, goal)}
-        </span>
-      </div>
-    );
-  }
+// La barra de avance: "3 de 5 compras" / "40,5 de 100 coins".
+function ProgressBar({ type, goal, value }: { type: "PURCHASES" | "AMOUNT"; goal: number; value: number }) {
   const pct = Math.max(0, Math.min(100, (value / goal) * 100));
   return (
     <div className="mt-2">
-      <div className="h-3 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full bg-accent-solid" style={{ width: `${pct}%` }} />
+      <div className="h-4 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full rounded-full bg-accent-solid transition-all" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-sm font-semibold text-fg">
         {type === "PURCHASES"

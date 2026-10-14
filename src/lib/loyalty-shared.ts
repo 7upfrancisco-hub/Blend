@@ -84,9 +84,10 @@ export interface LoyaltyProgressDTO {
   status: LoyaltyProgramStatus;
 }
 
-// Lo de un cliente: su código, el avance en cada programa y sus beneficios.
+// Lo de un cliente: su email (con el teléfono, es cómo se identifica), el avance en
+// cada programa y sus beneficios.
 export interface CustomerLoyaltyDTO {
-  code: string | null;
+  email: string | null;
   progress: LoyaltyProgressDTO[];
   rewards: LoyaltyRewardDTO[];
   // Movimientos recientes (solo en la ficha del panel).

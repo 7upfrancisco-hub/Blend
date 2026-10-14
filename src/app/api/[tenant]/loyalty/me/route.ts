@@ -8,12 +8,12 @@ export const dynamic = "force-dynamic";
 
 const schema = z.object({
   phone: z.string().trim().min(1).max(30),
-  code: z.string().trim().min(1).max(20),
+  email: z.string().trim().min(1).max(120),
 });
 
-// Público (sin sesión): "Mis beneficios". El cliente se identifica con su teléfono
-// y su código de fidelización; devuelve su avance y sus beneficios. Los intentos
-// fallidos se cuentan (por teléfono y por IP) y frenan el adivinar códigos.
+// Público (sin sesión): "Mis beneficios". El cliente se identifica con el teléfono
+// y el email de sus pedidos; devuelve su avance y sus beneficios. Los intentos
+// fallidos se cuentan (por teléfono y por IP) y frenan el probar emails.
 export async function POST(
   request: Request,
   { params }: { params: { tenant: string } }
@@ -28,13 +28,13 @@ export async function POST(
 
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Completá tu teléfono y tu código." }, { status: 400 });
+    return NextResponse.json({ error: "Completá tu teléfono y tu email." }, { status: 400 });
   }
 
   const identified = await identifyPublicCustomer(
     tenant.id,
     parsed.data.phone,
-    parsed.data.code,
+    parsed.data.email,
     clientIp(request)
   );
   if ("error" in identified) return identified.error;

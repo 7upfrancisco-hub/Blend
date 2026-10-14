@@ -13,7 +13,7 @@ import { fmtDay } from "@/lib/billing-shared";
 import BlendCoin from "@/components/BlendCoin";
 import { COINS_NOTE, rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
 import { coinsText } from "@/lib/coins";
-import { loadLoyaltyIdentity, recalledLoyaltyCode, saveLoyaltyIdentity } from "@/lib/loyalty-client";
+import { saveLoyaltyIdentity } from "@/lib/loyalty-client";
 import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
 import {
   priceAutomaticDiscounts,
@@ -61,6 +61,9 @@ const PAYMENT_PROVIDER_BY_METHOD = {
 
 // Código de país para el teléfono. Argentina por defecto; el resto cubre los
 // países desde donde razonablemente puede pedir un cliente del local.
+// Revisión simple del email antes de enviar (el server valida de nuevo).
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const DIAL_CODES = [
   { code: "+54", label: "🇦🇷 +54" },
   { code: "+598", label: "🇺🇾 +598" },
@@ -121,9 +124,8 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
   const [couponError, setCouponError] = useState<string | null>(null);
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [discountRules, setDiscountRules] = useState<DiscountRule[]>([]);
-  // Beneficio de fidelización: el cliente se identifica con su código (junto con el
-  // teléfono de arriba), elige uno de sus beneficios y se ve el descuento antes de pagar.
-  const [loyaltyCode, setLoyaltyCode] = useState("");
+  // Beneficio de fidelización: el cliente se identifica con el teléfono y el email de
+  // arriba, elige uno de sus beneficios y se ve el descuento antes de pagar.
   const [benefits, setBenefits] = useState<LoyaltyRewardDTO[] | null>(null);
   const [benefitsError, setBenefitsError] = useState<string | null>(null);
   const [checkingBenefits, setCheckingBenefits] = useState(false);
@@ -141,18 +143,12 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     apiFetch<DiscountRule[]>(`/api/${tenantSlug}/discounts`).then(setDiscountRules).catch(() => {});
   }, [tenantSlug]);
 
-  // El código se completa solo si el cliente ya lo usó en este navegador.
-  useEffect(() => {
-    const saved = loadLoyaltyIdentity(tenantSlug);
-    setLoyaltyCode(saved?.code ?? recalledLoyaltyCode(tenantSlug));
-  }, [tenantSlug]);
-
-  // Si cambia el teléfono, los beneficios mostrados dejan de corresponder.
+  // Si cambia el teléfono o el email, los beneficios mostrados dejan de corresponder.
   useEffect(() => {
     setBenefits(null);
     setAppliedReward(null);
     setBenefitsError(null);
-  }, [dialCode, phone]);
+  }, [dialCode, phone, email]);
 
   const itemsSubtotal = cartSubtotal(lines);
   // Mientras no se resolvió la zona (o no hay zonas cargadas) se muestra la
@@ -226,12 +222,8 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
 
   async function handleLoadBenefits() {
     setBenefitsError(null);
-    if (!phone.trim()) {
-      setBenefitsError("Completá tu teléfono arriba para ver tus beneficios.");
-      return;
-    }
-    if (!loyaltyCode.trim()) {
-      setBenefitsError("Ingresá tu código de fidelización.");
+    if (!phone.trim() || !email.trim()) {
+      setBenefitsError("Completá tu teléfono y tu email arriba para ver tus beneficios.");
       return;
     }
     setCheckingBenefits(true);
@@ -239,9 +231,9 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
       const fullPhone = `${dialCode} ${phone.trim()}`;
       const result = await apiFetch<{ rewards: LoyaltyRewardDTO[] }>(
         `/api/${tenantSlug}/loyalty/me`,
-        { method: "POST", body: JSON.stringify({ phone: fullPhone, code: loyaltyCode.trim() }) }
+        { method: "POST", body: JSON.stringify({ phone: fullPhone, email: email.trim() }) }
       );
-      saveLoyaltyIdentity(tenantSlug, { phone: fullPhone, code: loyaltyCode.trim() });
+      saveLoyaltyIdentity(tenantSlug, { phone: fullPhone, email: email.trim() });
       setBenefits(result.rewards.filter((r) => r.state === "AVAILABLE"));
     } catch (err) {
       setBenefits(null);
@@ -265,7 +257,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
           method: "POST",
           body: JSON.stringify({
             phone: `${dialCode} ${phone.trim()}`,
-            code: loyaltyCode.trim(),
+            email: email.trim(),
             rewardId,
             orderType,
             paymentMethod: provider,
@@ -418,6 +410,14 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
       setError("Faltan completar nombre, apellido o teléfono.");
       return;
     }
+    if (!email.trim()) {
+      setError("Falta tu email.");
+      return;
+    }
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setError("Revisá tu email: no parece válido.");
+      return;
+    }
     if (orderType === "DELIVERY" && !address.trim()) {
       setError("Falta la dirección de envío.");
       return;
@@ -436,7 +436,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
           customerFirstName: firstName.trim(),
           customerLastName: lastName.trim(),
           customerPhone: `${dialCode} ${phone.trim()}`,
-          customerEmail: email.trim() || undefined,
+          customerEmail: email.trim(),
           deliveryAddress: orderType === "DELIVERY" ? address.trim() : undefined,
           deliveryLat:
             orderType === "DELIVERY" ? addressCoords?.lat : undefined,
@@ -446,7 +446,6 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
           paymentMethod: provider,
           couponCode: appliedCoupon?.code,
           loyaltyRewardId: appliedReward?.rewardId,
-          loyaltyCode: appliedReward ? loyaltyCode.trim() : undefined,
           changeFor:
             paymentMethod === "CASH" && changeFor.trim()
               ? Number(changeFor)
@@ -565,7 +564,11 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
             <input
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email (opcional)"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              placeholder="Email*"
               className={inputClass}
             />
             {orderType === "DELIVERY" && (
@@ -724,27 +727,17 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
               ) : benefits === null ? (
                 <>
                   <p className="text-xs text-muted">
-                    Si ya sos cliente, ingresá tu código (lo ves en la pantalla de seguimiento de tus
-                    pedidos) para usar tus beneficios. Se usa con el teléfono que cargaste arriba.
+                    Si ya sos cliente, usá el mismo teléfono y email de tus pedidos para ver tus
+                    beneficios.
                   </p>
-                  <div className="flex gap-2">
-                    <input
-                      value={loyaltyCode}
-                      onChange={(e) => setLoyaltyCode(e.target.value.toUpperCase())}
-                      maxLength={12}
-                      autoCapitalize="characters"
-                      placeholder="Tu código"
-                      className={inputClass + " flex-1 font-mono uppercase tracking-widest"}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleLoadBenefits}
-                      disabled={checkingBenefits || !loyaltyCode.trim()}
-                      className="shrink-0 rounded-lg border border-line px-4 py-2 text-sm font-medium text-fg transition hover:bg-surface-2 disabled:opacity-60"
-                    >
-                      {checkingBenefits ? "Verificando..." : "Ver mis beneficios"}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleLoadBenefits}
+                    disabled={checkingBenefits || !phone.trim() || !email.trim()}
+                    className="self-start rounded-lg border border-line px-4 py-2 text-sm font-medium text-fg transition hover:bg-surface-2 disabled:opacity-60"
+                  >
+                    {checkingBenefits ? "Verificando..." : "Ver mis beneficios"}
+                  </button>
                 </>
               ) : benefits.length === 0 ? (
                 <p className="text-sm text-muted">Por ahora no tenés beneficios para usar.</p>

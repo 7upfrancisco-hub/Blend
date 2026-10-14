@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // cliente, validar y cotizar el beneficio de cero al confirmar el pedido.
 const schema = z.object({
   phone: z.string().trim().min(1).max(30),
-  code: z.string().trim().min(1).max(20),
+  email: z.string().trim().min(1).max(120),
   rewardId: z.string().trim().min(1).max(60),
   orderType: z.enum(["PICKUP", "DELIVERY"]),
   paymentMethod: z.enum(["CASH", "MP", "BANK_TRANSFER"]),
@@ -46,9 +46,9 @@ export async function POST(
       { status: 400 }
     );
   }
-  const { phone, code, rewardId, orderType, paymentMethod, items } = parsed.data;
+  const { phone, email, rewardId, orderType, paymentMethod, items } = parsed.data;
 
-  const identified = await identifyPublicCustomer(tenant.id, phone, code, clientIp(request));
+  const identified = await identifyPublicCustomer(tenant.id, phone, email, clientIp(request));
   if ("error" in identified) return identified.error;
 
   const resolved = await resolveItems(items as ItemInput[], orderType, tenant.id);

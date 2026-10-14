@@ -9,7 +9,8 @@ import { priceCoupon } from "@/lib/coupons";
 import {
   RewardUnavailableError,
   consumeReward,
-  findCustomerByPhoneAndCode,
+  findCustomerByPhoneAndEmail,
+  IDENTITY_MISMATCH_MESSAGE,
   priceReward,
 } from "@/lib/loyalty";
 import { priceAutomaticDiscounts, type PricingLine } from "@/lib/discount-pricing";
@@ -43,10 +44,9 @@ export const createOrderSchema = z
     paymentMethod: z.enum(["CASH", "MP", "BANK_TRANSFER"]),
     changeFor: z.number().positive().max(10_000_000).optional(),
     couponCode: z.string().trim().max(40, "El código de cupón es demasiado largo.").optional(),
-    // Beneficio de Fidelización: el cliente se identifica con su código (junto con
-    // el teléfono del pedido) y elige uno de sus beneficios. No se combina con cupón.
+    // Beneficio de Fidelización: el cliente se identifica con el teléfono y el email
+    // del pedido y elige uno de sus beneficios. No se combina con cupón.
     loyaltyRewardId: z.string().trim().max(60).optional(),
-    loyaltyCode: z.string().trim().max(20).optional(),
     // Topes para que un pedido armado a mano no pueda traer miles de líneas,
     // cantidades absurdas ni textos enormes (que además rompen el ticket).
     items: z
@@ -562,9 +562,10 @@ export async function createOrder(
   const couponDiscountAmount = couponPricing?.ok ? couponPricing.discountAmount : 0;
 
   // Beneficio de Fidelización (opcional): se identifica al cliente con teléfono +
-  // código, se valida y se cotiza contra el subtotal ya con los descuentos
+  // email, se valida y se cotiza contra el subtotal ya con los descuentos
   // automáticos. Nunca se confía en un monto que mande el cliente. El 403 le
-  // avisa a la ruta pública que el código no coincidió (para frenar los intentos).
+  // avisa a la ruta pública que el email no coincidió (para frenar los intentos).
+  // El email se compara con el que YA estaba guardado (todavía no se actualizó).
   let rewardPricing: Extract<Awaited<ReturnType<typeof priceReward>>, { ok: true }> | null = null;
   let rewardCustomerId: string | null = null;
   if (body.loyaltyRewardId) {
@@ -575,17 +576,13 @@ export async function createOrder(
         error: "No podés usar un cupón y un beneficio de fidelización en el mismo pedido.",
       };
     }
-    const identified = await findCustomerByPhoneAndCode(
+    const identified = await findCustomerByPhoneAndEmail(
       tenantId,
       body.customerPhone,
-      body.loyaltyCode ?? ""
+      body.customerEmail ?? ""
     );
     if (!identified) {
-      return {
-        ok: false,
-        status: 403,
-        error: "El teléfono o el código de fidelización no coinciden.",
-      };
+      return { ok: false, status: 403, error: IDENTITY_MISMATCH_MESSAGE };
     }
     const priced = await priceReward(
       tenantId,
@@ -605,8 +602,11 @@ export async function createOrder(
 
   // Cliente: se deduplica por teléfono normalizado. Si el pedido no trae un
   // teléfono normalizable (algunas cargas manuales del staff), no se asocia a
-  // ningún cliente. El nombre se refresca al más reciente; el email solo se
-  // pisa si el pedido trae uno (no borra el guardado).
+  // ningún cliente. El nombre se refresca al más reciente. El email se guarda una
+  // sola vez y NO se pisa: con el teléfono es lo que identifica al cliente en
+  // Fidelización, y si cualquier pedido pudiera cambiarlo, alguien con solo el
+  // teléfono de otra persona podría quedarse con sus beneficios. Si el cliente
+  // cambió de email, el local se lo corrige desde su ficha.
   const phoneKey = normalizeArPhone(body.customerPhone);
   let customerId: string | undefined;
   if (phoneKey) {
@@ -622,11 +622,16 @@ export async function createOrder(
       update: {
         firstName: body.customerFirstName,
         lastName: body.customerLastName,
-        ...(body.customerEmail ? { email: body.customerEmail } : {}),
       },
       select: { id: true },
     });
     customerId = customer.id;
+    if (body.customerEmail) {
+      await prisma.customer.updateMany({
+        where: { id: customer.id, tenantId, OR: [{ email: null }, { email: "" }] },
+        data: { email: body.customerEmail },
+      });
+    }
   }
 
   let order: OrderWithRelations;

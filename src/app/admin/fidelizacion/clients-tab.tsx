@@ -18,7 +18,7 @@ import {
 } from "@/lib/loyalty-panel-shared";
 
 // Clientes en fidelización (spec V1, punto 2): quién participa, cuánto compró y
-// cómo viene su avance. Al abrir uno se ve su código, sus beneficios y sus
+// cómo viene su avance. Al abrir uno se ve su email, sus beneficios y sus
 // movimientos.
 
 function fmtDateTime(iso: string): string {
@@ -138,11 +138,12 @@ export default function ClientsTab() {
   );
 }
 
-// Ficha de un cliente: código, avance, beneficios (con "Anular") y movimientos.
+// Ficha de un cliente: email, avance, beneficios (con "Anular") y movimientos.
 export function ClientDetail({ customerId }: { customerId: string }) {
   const [data, setData] = useState<CustomerLoyaltyDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [emailDraft, setEmailDraft] = useState("");
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -156,6 +157,23 @@ export function ClientDetail({ customerId }: { customerId: string }) {
       .catch((err: ApiError) => setError(err.message));
   }, [customerId]);
   useEffect(load, [load]);
+
+  async function saveEmail() {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/loyalty/customers/${customerId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ email: emailDraft.trim() }),
+      });
+      setEditingEmail(false);
+      load();
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function cancelReward(rewardId: string) {
     setBusy(true);
@@ -181,31 +199,51 @@ export function ClientDetail({ customerId }: { customerId: string }) {
     <div className="flex flex-col gap-4 px-4 py-4">
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {data.code && (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs uppercase tracking-wide text-neutral-400">Código del cliente</span>
-          <span className="rounded-lg bg-white px-3 py-1 font-mono text-lg font-bold tracking-widest text-navy-900 shadow-sm">
-            {data.code}
-          </span>
-          <button
-            onClick={() => {
-              navigator.clipboard
-                ?.writeText(data.code ?? "")
-                .then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                })
-                .catch(() => {});
-            }}
-            className="text-xs font-semibold text-navy-700 hover:underline"
-          >
-            {copied ? "¡Copiado!" : "Copiar"}
-          </button>
-          <span className="text-xs text-neutral-400">
-            Con su teléfono le deja ver sus beneficios en la carta. Se lo podés pasar si lo perdió.
-          </span>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-xs uppercase tracking-wide text-neutral-400">Email del cliente</span>
+        {editingEmail ? (
+          <>
+            <input
+              value={emailDraft}
+              onChange={(e) => setEmailDraft(e.target.value)}
+              type="email"
+              autoCapitalize="none"
+              className="rounded-lg border border-neutral-300 bg-white px-3 py-1 text-sm"
+            />
+            <button
+              onClick={saveEmail}
+              disabled={busy || !emailDraft.trim()}
+              className="text-xs font-semibold text-navy-700 hover:underline disabled:opacity-50"
+            >
+              Guardar
+            </button>
+            <button
+              onClick={() => setEditingEmail(false)}
+              className="text-xs font-semibold text-neutral-500 hover:underline"
+            >
+              Cancelar
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="rounded-lg bg-white px-3 py-1 text-sm font-semibold text-navy-900 shadow-sm">
+              {data.email ?? "Sin email todavía"}
+            </span>
+            <button
+              onClick={() => {
+                setEmailDraft(data.email ?? "");
+                setEditingEmail(true);
+              }}
+              className="text-xs font-semibold text-navy-700 hover:underline"
+            >
+              {data.email ? "Cambiar" : "Cargar"}
+            </button>
+          </>
+        )}
+        <span className="text-xs text-neutral-400">
+          Con su teléfono le deja ver sus beneficios en la carta. Si cambió de mail, corregilo acá.
+        </span>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div>

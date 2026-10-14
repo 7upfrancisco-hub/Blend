@@ -5,7 +5,6 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { whatsappLink } from "@/lib/phone";
 import ThemeToggle from "@/components/ThemeToggle";
 import PushSubscribe from "@/components/PushSubscribe";
-import { rememberLoyaltyCode } from "@/lib/loyalty-client";
 import {
   formatCurrency,
   ORDER_STATUS_FLOW,
@@ -60,15 +59,11 @@ export default function PedidoClient({
   id: string;
   tenantSlug: string;
 }) {
-  // Código de fidelización del cliente (solo si el local tiene programas activos).
-  const [loyaltyCode, setLoyaltyCode] = useState<string | null>(null);
-  const [codeCopied, setCodeCopied] = useState(false);
+  // Si el local tiene programas de fidelización activos, se ofrece ver el avance.
+  const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
   useEffect(() => {
-    apiFetch<{ code: string | null }>(`/api/${tenantSlug}/loyalty/order/${id}`)
-      .then((r) => {
-        setLoyaltyCode(r.code);
-        if (r.code) rememberLoyaltyCode(tenantSlug, r.code);
-      })
+    apiFetch<{ enabled: boolean }>(`/api/${tenantSlug}/loyalty/order/${id}`)
+      .then((r) => setLoyaltyEnabled(r.enabled))
       .catch(() => {});
   }, [id, tenantSlug]);
 
@@ -347,37 +342,15 @@ export default function PedidoClient({
           </div>
         </section>
 
-        {loyaltyCode && (
-          <section className="mb-4 rounded-2xl border border-line bg-surface p-6 shadow-sm">
-            <h2 className="mb-1 font-semibold text-fg">Tu código de fidelización</h2>
-            <p className="font-mono text-2xl font-bold tracking-widest text-accent">{loyaltyCode}</p>
-            <p className="mt-2 text-sm text-muted">
-              Guardalo: junto con tu teléfono te deja ver tu avance y usar tus beneficios en tus
-              próximos pedidos.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard
-                    ?.writeText(loyaltyCode)
-                    .then(() => {
-                      setCodeCopied(true);
-                      setTimeout(() => setCodeCopied(false), 2000);
-                    })
-                    .catch(() => {});
-                }}
-                className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-fg transition hover:bg-surface-2"
-              >
-                {codeCopied ? "¡Copiado!" : "Copiar código"}
-              </button>
-              <a
-                href={`/${tenantSlug}/menu?beneficios=1`}
-                className="rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-solid-hover"
-              >
-                Ver mis beneficios
-              </a>
-            </div>
+        {loyaltyEnabled && (
+          <section className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm">
+            <p className="font-semibold text-fg">Mirá cuánto te falta para tu próximo beneficio</p>
+            <a
+              href={`/${tenantSlug}/menu?beneficios=1`}
+              className="shrink-0 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-solid-hover"
+            >
+              Ver mi avance
+            </a>
           </section>
         )}
 

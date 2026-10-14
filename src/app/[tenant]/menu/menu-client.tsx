@@ -8,7 +8,6 @@ import ThemeToggle from "@/components/ThemeToggle";
 import InstallPwa from "@/components/InstallPwa";
 import LoyaltyPanel, { type PanelProgram } from "@/components/LoyaltyPanel";
 import BlendCoin from "@/components/BlendCoin";
-import { programRuleText } from "@/lib/loyalty-shared";
 import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
 import {
   formatCurrency,
@@ -297,7 +296,7 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
                   : "Beneficios para clientes"}
               </span>
               <span className="block truncate text-xs text-muted">
-                {programRuleText(storeInfo.loyaltyPrograms[0], true)}
+                Mirá tu avance
               </span>
             </span>
           </span>

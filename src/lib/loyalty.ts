@@ -49,6 +49,9 @@ const RETRY_WINDOW_MS = 3 * DAY_MS;
 
 export const LOYALTY_KEY = "loyalty" as const;
 
+export const IDENTITY_MISMATCH_MESSAGE =
+  "No encontramos ese teléfono con ese email. Usá los mismos datos con los que hiciste tu pedido.";
+
 type Tx = Prisma.TransactionClient;
 
 export async function isLoyaltyEnabled(tenantId: string): Promise<boolean> {
@@ -64,67 +67,31 @@ export async function loyaltyGate(tenantId: string): Promise<NextResponse | null
   );
 }
 
-// --- Código único del cliente -------------------------------------------------
+// --- Identificación del cliente: teléfono + email de sus pedidos -------------------
 
-// Sin letras ni números que se confunden (I, O, 0, 1).
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const CODE_LENGTH = 6;
-
-export function generateLoyaltyCode(): string {
-  let code = "";
-  for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
-  return code;
+// Minúsculas y sin espacios: "Ana@Gmail.com " y "ana@gmail.com" son el mismo email.
+export function normalizeEmail(raw: string): string {
+  return (raw ?? "").trim().toLowerCase();
 }
 
-export function normalizeLoyaltyCode(raw: string): string {
-  return (raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-}
-
-// Devuelve el código del cliente; si todavía no tiene, le genera uno que no use
-// ningún otro cliente del local.
-export async function ensureLoyaltyCode(customerId: string, tenantId: string): Promise<string> {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const current = await prisma.customer.findFirst({
-      where: { id: customerId, tenantId },
-      select: { loyaltyCode: true },
-    });
-    if (!current) throw new Error("El cliente no existe.");
-    if (current.loyaltyCode) return current.loyaltyCode;
-
-    const code = generateLoyaltyCode();
-    if (await prisma.customer.findFirst({ where: { tenantId, loyaltyCode: code }, select: { id: true } })) {
-      continue;
-    }
-    try {
-      const res = await prisma.customer.updateMany({
-        where: { id: customerId, tenantId, loyaltyCode: null },
-        data: { loyaltyCode: code },
-      });
-      if (res.count === 1) return code;
-    } catch (err) {
-      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
-    }
-  }
-  throw new Error("No se pudo generar el código del cliente.");
-}
-
-// Cliente que se identifica con teléfono + código. null si no coinciden (no se
-// distingue "no existe" de "código incorrecto").
-export async function findCustomerByPhoneAndCode(
+// Cliente que se identifica con el teléfono y el email de sus pedidos. null si no
+// coinciden (no se distingue "no existe" de "otro email"). Un cliente sin email
+// guardado no puede identificarse: lo carga en su próximo pedido.
+export async function findCustomerByPhoneAndEmail(
   tenantId: string,
   rawPhone: string,
-  rawCode: string
+  rawEmail: string
 ): Promise<{ id: string; firstName: string } | null> {
   const phone = normalizeArPhone(rawPhone);
-  const code = normalizeLoyaltyCode(rawCode);
-  if (!phone || code.length !== CODE_LENGTH) return null;
+  const email = normalizeEmail(rawEmail);
+  if (!phone || !email) return null;
   const customer = await prisma.customer.findUnique({
     where: { tenantId_phone: { tenantId, phone } },
-    select: { id: true, firstName: true, loyaltyCode: true },
+    select: { id: true, firstName: true, email: true },
   });
-  if (!customer?.loyaltyCode) return null;
-  const a = Buffer.from(customer.loyaltyCode);
-  const b = Buffer.from(code);
+  if (!customer?.email) return null;
+  const a = Buffer.from(normalizeEmail(customer.email));
+  const b = Buffer.from(email);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   return { id: customer.id, firstName: customer.firstName };
 }
@@ -758,15 +725,13 @@ export function toRewardDTO(r: LoyaltyReward, now = new Date()): LoyaltyRewardDT
   };
 }
 
-// Avance y beneficios de un cliente. `createCode` genera el código si todavía no
-// lo tiene (lo usa el panel; la carta pública nunca crea códigos).
+// Avance y beneficios de un cliente, con el email con el que se identifica.
 export async function getCustomerLoyalty(
   tenantId: string,
-  customerId: string,
-  opts: { createCode?: boolean } = {}
+  customerId: string
 ): Promise<CustomerLoyaltyDTO> {
   const [customer, progress, rewards] = await Promise.all([
-    prisma.customer.findFirst({ where: { id: customerId, tenantId }, select: { loyaltyCode: true } }),
+    prisma.customer.findFirst({ where: { id: customerId, tenantId }, select: { email: true } }),
     prisma.loyaltyProgress.findMany({
       where: { customerId, program: { tenantId } },
       include: { program: true },
@@ -778,12 +743,9 @@ export async function getCustomerLoyalty(
       take: 100,
     }),
   ]);
-  let code = customer?.loyaltyCode ?? null;
-  if (!code && customer && opts.createCode) code = await ensureLoyaltyCode(customerId, tenantId);
-
   const now = new Date();
   return {
-    code,
+    email: customer?.email ?? null,
     progress: progress.map((p) => ({
       programId: p.programId,
       programName: p.program.name,
@@ -841,7 +803,7 @@ export async function publicLoyaltyPrograms(tenantId: string): Promise<PublicLoy
   }));
 }
 
-// --- Freno a los intentos de adivinar un código ----------------------------------
+// --- Freno a los intentos de adivinar un email -----------------------------------
 //
 // Solo cuentan los intentos que FALLAN (un cliente que acierta no se bloquea). Hay
 // un contador por teléfono (que es lo que se ataca) y otro más amplio por IP.
@@ -871,7 +833,7 @@ export async function loyaltyAttemptsBlocked(
   ]);
   if (byPhone.ok && byIp.ok) return null;
   return tooManyRequests(
-    "Probaste muchos códigos incorrectos.",
+    "Probaste muchas veces con datos incorrectos.",
     Math.max(byPhone.retryAfterSeconds, byIp.retryAfterSeconds)
   );
 }
@@ -888,24 +850,21 @@ export async function clearLoyaltyFailures(tenantId: string, rawPhone: string, i
   await clearLimit(attemptKeys(tenantId, rawPhone, ip).phone);
 }
 
-// Cliente que se identifica desde la carta: devuelve sus datos públicos (sin el
-// código) o null. Aplica el freno de intentos y los registra.
+// Cliente que se identifica desde la carta con su teléfono y su email: devuelve sus
+// datos públicos o un error. Aplica el freno de intentos y los registra.
 export async function identifyPublicCustomer(
   tenantId: string,
   rawPhone: string,
-  rawCode: string,
+  rawEmail: string,
   ip: string
 ): Promise<{ customer: { id: string; firstName: string } } | { error: NextResponse }> {
   const blocked = await loyaltyAttemptsBlocked(tenantId, rawPhone, ip);
   if (blocked) return { error: blocked };
-  const customer = await findCustomerByPhoneAndCode(tenantId, rawPhone, rawCode);
+  const customer = await findCustomerByPhoneAndEmail(tenantId, rawPhone, rawEmail);
   if (!customer) {
     await recordLoyaltyFailure(tenantId, rawPhone, ip);
     return {
-      error: NextResponse.json(
-        { error: "El teléfono o el código no coinciden." },
-        { status: 403 }
-      ),
+      error: NextResponse.json({ error: IDENTITY_MISMATCH_MESSAGE }, { status: 403 }),
     };
   }
   await clearLoyaltyFailures(tenantId, rawPhone, ip);
