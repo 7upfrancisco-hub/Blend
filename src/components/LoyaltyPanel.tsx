@@ -10,6 +10,8 @@ import {
   type LoyaltyRewardDTO,
   COINS_NOTE,
   LOYALTY_REWARD_STATE_LABELS,
+  earnedRewardPesos,
+  isEarnMode,
   goalLabel,
   programConditionsText,
   programRuleText,
@@ -163,8 +165,8 @@ export default function LoyaltyPanel({
 
             <form onSubmit={submit} className="flex flex-col gap-3">
               <p className="text-sm text-muted">
-                Ingresá con tu teléfono y tu código para ver tu avance. Tu código está en la
-                pantalla de seguimiento de tu pedido.
+                Ingresá con tu teléfono y tu código para ver tus coins. Tu código está en el
+                seguimiento de tu pedido.
               </p>
               <input
                 value={phone}
@@ -229,7 +231,11 @@ export default function LoyaltyPanel({
                       <p className="mt-1 text-sm text-muted">¡Completaste este programa!</p>
                     ) : (
                       <>
-                        <ProgressView type={p.type} goal={p.goal} value={value} />
+                        <ProgressView
+                          type={p.type}
+                          goal={isEarnMode(p) ? p.rewardValue : p.goal}
+                          value={isEarnMode(p) ? earnedRewardPesos({ goal: p.goal, value, rewardValue: p.rewardValue }) : value}
+                        />
                         <p className="mt-2 text-sm text-fg">
                           {remainingLabel(
                             {

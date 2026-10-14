@@ -127,11 +127,35 @@ export function daysLabel(enabledDays: number[]): string {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
 }
 
+// Programa "por monto" que premia con un descuento fijo: para el cliente se cuenta
+// como coins que va ganando con cada compra (una parte de lo que gasta) hasta juntar
+// los del premio. Así hay un solo tipo de coin y la explicación tiene lógica.
+export function isEarnMode(p: { type: LoyaltyProgramType; rewardType: LoyaltyRewardType }): boolean {
+  return p.type === "AMOUNT" && p.rewardType === "FIXED";
+}
+
+// Lo que el cliente va ganando, en pesos de premio: de lo que lleva gastado (`value`),
+// la parte que corresponde sobre la meta. Nunca más que el premio.
+export function earnedRewardPesos(p: { goal: number; value: number; rewardValue: number }): number {
+  return Math.min(p.rewardValue, (Math.max(0, p.value) * p.rewardValue) / p.goal);
+}
+
+// "5" / "3,3": el porcentaje de cada compra que se gana en coins.
+export function earnPercentText(p: { goal: number; rewardValue: number }): string {
+  const pct = Math.round((p.rewardValue / p.goal) * 1000) / 10;
+  return pct.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+}
+
 // Cuánto le falta al cliente para el beneficio, en palabras.
 export function remainingLabel(
   p: Pick<LoyaltyProgressDTO, "type" | "goal" | "value" | "rewardType" | "rewardValue">,
   asCoins = false
 ): string {
+  // Ganando coins: "Te faltan 59,5 coins para llegar a 100 coins." (redondea hacia arriba).
+  if (asCoins && isEarnMode(p)) {
+    const missing = p.rewardValue - earnedRewardPesos(p);
+    return `Te falta${isOneCoinUp(missing) ? "" : "n"} ${coinsTextUp(missing)} para llegar a ${coinsText(p.rewardValue)}.`;
+  }
   const left = Math.max(0, p.goal - p.value);
   const coinsMode = asCoins && p.type === "AMOUNT";
   const what =
@@ -162,31 +186,46 @@ export interface ProgramRuleInfo {
   repeatable?: boolean;
 }
 
-// "Cada compra de $ 15.000 o más suma 1. Al completar 5 compras: $ 8.000 OFF."
-// Con `asCoins` (lo que ve el cliente): "... Al completar 5 compras ganás 80 coins."
+// Para el local (en pesos): "Cada compra de $ 15.000 o más suma 1. Al completar 5 compras: $ 8.000 OFF."
+// Para el cliente (`asCoins`), corto y con lógica:
+//   por monto con descuento fijo: "Ganás 5% de tus compras en coins. Al juntar 100 coins, los usás como descuento."
+//   por compras con descuento fijo: "Cada compra suma 1. Al completar 5 compras ganás 80 coins."
 export function programRuleText(p: ProgramRuleInfo, asCoins = false): string {
-  const min =
-    p.minPurchase > 0 ? ` de ${asCoins ? coinsText(p.minPurchase) : formatCurrency(p.minPurchase)} o más` : "";
+  if (asCoins && isEarnMode(p)) {
+    return `Ganás ${earnPercentText(p)}% de tus compras en coins. Al juntar ${coinsText(p.rewardValue)}, los usás como descuento.`;
+  }
+  if (asCoins) {
+    const reward = p.rewardType === "FIXED" ? `ganás ${coinsText(p.rewardValue)}` : `ganás ${rewardShort(p.rewardType, p.rewardValue)}`;
+    return p.type === "PURCHASES"
+      ? `Cada compra suma 1. Al completar ${goalLabel(p.type, p.goal)} ${reward}.`
+      : `Al sumar ${coinsText(p.goal)} en compras ${reward}.`;
+  }
+  const min = p.minPurchase > 0 ? ` de ${formatCurrency(p.minPurchase)} o más` : "";
   const when =
     p.type === "PURCHASES"
-      ? `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal, asCoins)}`
-      : `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal, asCoins)}`;
-  const reward =
-    asCoins && p.rewardType === "FIXED"
-      ? ` ganás ${coinsText(p.rewardValue)}.`
-      : `: ${rewardShort(p.rewardType, p.rewardValue)}.`;
-  return when + reward;
+      ? `Cada compra${min} suma 1. Al completar ${goalLabel(p.type, p.goal)}`
+      : `Se suma el importe de cada compra${min}. Al acumular ${goalLabel(p.type, p.goal)}`;
+  return `${when}: ${rewardShort(p.rewardType, p.rewardValue)}.`;
 }
 
 // Lo que se le aclara al cliente sobre los coins (en el panel "Mis beneficios").
 export const COINS_NOTE =
-  "1 coin = $ 100 de descuento. Los coins no se canjean por efectivo, no se pueden transferir y vencen.";
+  "1 coin = $ 100 de descuento. No se canjean por efectivo ni se transfieren, y vencen.";
 
-// "Pedido mínimo para usarlo: $ 20.000 · Vence a los 30 días · Lunes y Martes"
+// Para el local: "Pedido mínimo para usarlo: $ 20.000 · Dura 30 días desde que se desbloquea · Se usa Lunes y Martes"
+// Para el cliente (`asCoins`), en breve: "Suman las compras de 150 coins o más · Pedido mínimo: 300 coins · Lo usás dentro de 30 días"
 export function programConditionsText(p: ProgramRuleInfo, asCoins = false): string {
   const parts: string[] = [];
-  if (p.minRedeem > 0) parts.push(`Pedido mínimo para usarlo: ${asCoins ? coinsText(p.minRedeem) : formatCurrency(p.minRedeem)}`);
-  parts.push(`Dura ${p.validDays} ${p.validDays === 1 ? "día" : "días"} desde que se desbloquea`);
+  const days = `${p.validDays} ${p.validDays === 1 ? "día" : "días"}`;
+  if (asCoins) {
+    if (p.minPurchase > 0) parts.push(`Suman las compras de ${coinsText(p.minPurchase)} o más`);
+    if (p.minRedeem > 0) parts.push(`Pedido mínimo: ${coinsText(p.minRedeem)}`);
+    parts.push(`Lo usás dentro de ${days}`);
+    if (p.enabledDays.length > 0 && p.enabledDays.length < 7) parts.push(`Solo ${daysLabel(p.enabledDays)}`);
+    return parts.join(" · ");
+  }
+  if (p.minRedeem > 0) parts.push(`Pedido mínimo para usarlo: ${formatCurrency(p.minRedeem)}`);
+  parts.push(`Dura ${days} desde que se desbloquea`);
   if (p.enabledDays.length > 0 && p.enabledDays.length < 7) parts.push(`Se usa ${daysLabel(p.enabledDays)}`);
   return parts.join(" · ");
 }
