@@ -113,11 +113,16 @@ export default function DashboardClient() {
 
   // Fidelización (integración paga): el acceso solo aparece si el local la tiene activa.
   const [loyaltyActive, setLoyaltyActive] = useState(false);
+  // Blend Intelligence (integración paga): mismo criterio.
+  const [intelligenceActive, setIntelligenceActive] = useState(false);
 
   useEffect(() => {
     apiFetch<MyBillingDTO>("/api/admin/billing").then(setBilling).catch(() => {});
     apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
-      .then((d) => setLoyaltyActive(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE"))
+      .then((d) => {
+        setLoyaltyActive(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE");
+        setIntelligenceActive(d.items.find((i) => i.key === "intelligence")?.status === "ACTIVE");
+      })
       .catch(() => {});
   }, []);
 
@@ -189,6 +194,20 @@ export default function DashboardClient() {
 
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
         {GROUPS.map((group) =>
+          group.title === "Métricas" && intelligenceActive
+            ? {
+                ...group,
+                links: [
+                  ...group.links,
+                  {
+                    href: "/admin/inteligencia",
+                    label: "Blend Intelligence",
+                    desc: "Alertas, compra sugerida y rentabilidad",
+                  },
+                ],
+              }
+            : group
+        ).map((group) =>
           group.title === "Marketing" && loyaltyActive
             ? {
                 ...group,

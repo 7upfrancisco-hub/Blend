@@ -28,14 +28,15 @@ const fail = (status: number, error: string) => ({ ok: false as const, status, e
 
 // --- Catálogo ----------------------------------------------------------------
 
-// Crea las filas del catálogo que falten (con el nombre y la descripción de
-// origen y precio 0, que el super-admin completa). Idempotente.
+// Crea las filas del catálogo que falten (con el nombre, la descripción y la
+// visibilidad de origen y precio 0, que el super-admin completa). Idempotente.
 export async function ensureCatalog(): Promise<void> {
   await prisma.integration.createMany({
     data: INTEGRATION_KEYS.map((key) => ({
       key,
       name: INTEGRATION_DEFAULTS[key].name,
       description: INTEGRATION_DEFAULTS[key].description,
+      visible: INTEGRATION_DEFAULTS[key].visible,
     })),
     skipDuplicates: true,
   });

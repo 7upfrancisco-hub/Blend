@@ -8,9 +8,18 @@ import { periodLabel } from "@/lib/billing-shared";
 // quedan los valores con los que arranca el catálogo.
 export const INTEGRATION_DEFAULTS = {
   loyalty: {
+    visible: true,
     name: "Fidelización de clientes",
     description:
       "Programas de compras o de monto acumulado que premian a tus clientes con descuentos, de forma automática. Cada cliente ve su progreso y usa el beneficio desde la carta.",
+  },
+  intelligence: {
+    // Arranca oculta del catálogo de los locales: Blend le pone precio y la muestra
+    // cuando quiera (igual se puede activar a un local puntual desde el super-admin).
+    visible: false,
+    name: "Blend Intelligence",
+    description:
+      "Blend interpreta tus ventas, recetas, stock y costos y te dice qué está pasando: alertas de stock y de costos, qué conviene comprar, qué productos dejan margen y qué días y horarios venden más. Son estimaciones basadas en tu historial; no cambia precios ni compra nada por su cuenta.",
   },
 } as const;
 
