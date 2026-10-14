@@ -5,7 +5,7 @@ import BlendCoin from "@/components/BlendCoin";
 import { formatCurrency } from "@/types";
 import { getGeneralTiers, pickTier, type Tier } from "@/lib/billing";
 import { planRangeLabel } from "@/lib/billing-shared";
-import { blendWhatsappLink } from "@/lib/blend-contact";
+import { BLEND_EMAIL, BLEND_WHATSAPPS, blendWhatsappLink, whatsappLink } from "@/lib/blend-contact";
 import { baseUrl } from "@/lib/base-url";
 
 export const dynamic = "force-dynamic";
@@ -360,15 +360,30 @@ export default async function HomePage() {
               Escribinos y lo dejamos funcionando con tu carta.
             </p>
           </div>
-          {whatsapp ? (
-            <a
-              href={whatsapp}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl bg-white px-6 py-3.5 font-semibold text-blend-navy transition hover:bg-blend-mist"
-            >
-              Escribinos por WhatsApp
-            </a>
+          {BLEND_WHATSAPPS.length > 0 || BLEND_EMAIL ? (
+            <div className="flex flex-col items-start gap-3 sm:items-end">
+              <div className="flex flex-wrap gap-3">
+                {BLEND_WHATSAPPS.map((w) => (
+                  <a
+                    key={w.number}
+                    href={whatsappLink(w.number, "Hola! Quiero saber más sobre Blend para mi local.")}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-xl bg-white px-5 py-3.5 font-semibold text-blend-navy transition hover:bg-blend-mist"
+                  >
+                    WhatsApp {w.display}
+                  </a>
+                ))}
+              </div>
+              {BLEND_EMAIL && (
+                <a
+                  href={`mailto:${BLEND_EMAIL}?subject=${encodeURIComponent("Quiero Blend para mi local")}`}
+                  className="text-sm font-medium text-blue-100 underline-offset-4 hover:underline"
+                >
+                  o escribinos a {BLEND_EMAIL}
+                </a>
+              )}
+            </div>
           ) : (
             <Link
               href="/login"
