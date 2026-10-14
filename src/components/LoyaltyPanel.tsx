@@ -4,16 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import BlendCoin from "@/components/BlendCoin";
 import { fmtDay } from "@/lib/billing-shared";
-import { coinsText, formatCoins } from "@/lib/coins";
-import {
-  type LoyaltyRewardDTO,
-  earnedRewardPesos,
-  goalLabel,
-  isEarnMode,
-  remainingLabel,
-  rewardConditionsText,
-  rewardShort,
-} from "@/lib/loyalty-shared";
+import LoyaltyBars, { type PanelProgram, type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
+import { type LoyaltyRewardDTO, rewardConditionsText, rewardShort } from "@/lib/loyalty-shared";
 import {
   clearLoyaltyIdentity,
   loadLoyaltyIdentity,
@@ -25,23 +17,12 @@ import {
 // beneficios que ya puede usar). Sin reglas ni explicaciones: lo único que importa
 // es cuánto lleva y cuánto le falta. Usa el tema del storefront (colores de marca).
 
-export interface PanelProgram {
-  id: string;
-  name: string;
-  type: "PURCHASES" | "AMOUNT";
-  goal: number;
-  minPurchase: number;
-  rewardType: "FIXED" | "PERCENT";
-  rewardValue: number;
-  minRedeem: number;
-  validDays: number;
-  enabledDays: number[];
-  repeatable: boolean;
-}
+export type { PanelProgram };
 
 interface MyBenefits {
   firstName: string;
-  progress: { programId: string; value: number; cycle: number; completed: boolean }[];
+  progress: ProgressEntry[];
+  pending: PendingEntry[];
   rewards: LoyaltyRewardDTO[];
 }
 
@@ -199,44 +180,7 @@ export default function LoyaltyPanel({
               </section>
             )}
 
-            <section className="flex flex-col gap-3">
-              {programs.map((p) => {
-                const prog = data.progress.find((x) => x.programId === p.id);
-                const value = prog?.value ?? 0;
-                return (
-                  <div key={p.id} className="rounded-xl border border-line p-4">
-                    <p className="font-semibold text-fg">{p.name}</p>
-                    {prog?.completed ? (
-                      <p className="mt-1 text-sm text-muted">¡Completaste este programa!</p>
-                    ) : (
-                      <>
-                        <ProgressBar
-                          type={p.type}
-                          goal={isEarnMode(p) ? p.rewardValue : p.goal}
-                          value={
-                            isEarnMode(p)
-                              ? earnedRewardPesos({ goal: p.goal, value, rewardValue: p.rewardValue })
-                              : value
-                          }
-                        />
-                        <p className="mt-2 text-sm text-muted">
-                          {remainingLabel(
-                            {
-                              type: p.type,
-                              goal: p.goal,
-                              value,
-                              rewardType: p.rewardType,
-                              rewardValue: p.rewardValue,
-                            },
-                            true
-                          )}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
+            <LoyaltyBars programs={programs} progress={data.progress} pending={data.pending} />
 
             <button
               type="button"
@@ -248,23 +192,6 @@ export default function LoyaltyPanel({
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-// La barra de avance: "3 de 5 compras" / "40,5 de 100 coins".
-function ProgressBar({ type, goal, value }: { type: "PURCHASES" | "AMOUNT"; goal: number; value: number }) {
-  const pct = Math.max(0, Math.min(100, (value / goal) * 100));
-  return (
-    <div className="mt-2">
-      <div className="h-4 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full rounded-full bg-accent-solid transition-all" style={{ width: `${pct}%` }} />
-      </div>
-      <p className="mt-1 text-sm font-semibold text-fg">
-        {type === "PURCHASES"
-          ? `${Math.floor(value)} de ${goalLabel(type, goal)}`
-          : `${formatCoins(value)} de ${coinsText(goal)}`}
-      </p>
     </div>
   );
 }

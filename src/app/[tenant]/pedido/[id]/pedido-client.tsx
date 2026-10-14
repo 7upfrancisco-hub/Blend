@@ -5,6 +5,7 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { whatsappLink } from "@/lib/phone";
 import ThemeToggle from "@/components/ThemeToggle";
 import PushSubscribe from "@/components/PushSubscribe";
+import LoyaltyBars, { type PanelProgram, type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
 import {
   formatCurrency,
   ORDER_STATUS_FLOW,
@@ -59,15 +60,44 @@ export default function PedidoClient({
   id: string;
   tenantSlug: string;
 }) {
-  // Si el local tiene programas de fidelización activos, se ofrece ver el avance.
-  const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
-  useEffect(() => {
-    apiFetch<{ enabled: boolean }>(`/api/${tenantSlug}/loyalty/order/${id}`)
-      .then((r) => setLoyaltyEnabled(r.enabled))
-      .catch(() => {});
-  }, [id, tenantSlug]);
-
   const [order, setOrder] = useState<PublicOrderDTO | null>(null);
+
+  // Si el local tiene programas de fidelización activos, se muestra el avance del
+  // cliente: lo ganado en color y lo de este pedido (aún sin cobrar) en gris. Se
+  // vuelve a pedir cuando el pedido cambia de estado: al entregarse, lo pendiente
+  // pasa a ganado.
+  const [loyalty, setLoyalty] = useState<{
+    programs: PanelProgram[];
+    progress: ProgressEntry[];
+    pending: PendingEntry[];
+  } | null>(null);
+  const orderStatus = order?.status;
+  useEffect(() => {
+    let cancelled = false;
+    const fetchLoyalty = () =>
+      apiFetch<{
+        enabled: boolean;
+        programs?: PanelProgram[];
+        progress?: ProgressEntry[];
+        pending?: PendingEntry[];
+      }>(`/api/${tenantSlug}/loyalty/order/${id}`)
+        .then((r) => {
+          if (cancelled) return;
+          setLoyalty(
+            r.enabled && r.programs
+              ? { programs: r.programs, progress: r.progress ?? [], pending: r.pending ?? [] }
+              : null
+          );
+        })
+        .catch(() => {});
+    fetchLoyalty();
+    // Al entregarse, los coins se suman un instante después de cambiar el estado.
+    const retry = orderStatus === "DELIVERED" ? setTimeout(fetchLoyalty, 4000) : undefined;
+    return () => {
+      cancelled = true;
+      if (retry) clearTimeout(retry);
+    };
+  }, [id, tenantSlug, orderStatus]);
   const [prepTimes, setPrepTimes] = useState({ delivery: 10, pickup: 10 });
   const [bankAlias, setBankAlias] = useState<string | null>(null);
   const [storePhone, setStorePhone] = useState<string | null>(null);
@@ -342,14 +372,15 @@ export default function PedidoClient({
           </div>
         </section>
 
-        {loyaltyEnabled && (
-          <section className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm">
-            <p className="font-semibold text-fg">Mirá cuánto te falta para tu próximo beneficio</p>
+        {loyalty && order.status !== "CANCELLED" && (
+          <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm">
+            <h2 className="font-semibold text-fg">Tu avance</h2>
+            <LoyaltyBars programs={loyalty.programs} progress={loyalty.progress} pending={loyalty.pending} />
             <a
               href={`/${tenantSlug}/menu?beneficios=1`}
-              className="shrink-0 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-solid-hover"
+              className="self-start text-sm font-medium text-muted underline hover:text-fg"
             >
-              Ver mi avance
+              Ver mis beneficios
             </a>
           </section>
         )}

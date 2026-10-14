@@ -871,11 +871,53 @@ export async function identifyPublicCustomer(
   return { customer };
 }
 
+// Lo que va a sumar en cada programa con los pedidos que todavía no se entregaron
+// (pendientes de cobro): mismas reglas que `applyOrderLoyalty` (productos pagados, sin
+// envío, y al menos la compra mínima), pero solo para mostrarlo; no escribe nada. Cuando
+// el pedido pasa a Entregado se suma de verdad y deja de contar como pendiente.
+export async function getPendingProgress(
+  tenantId: string,
+  customerId: string
+): Promise<{ programId: string; value: number }[]> {
+  const integration = await prisma.tenantIntegration.findUnique({
+    where: { tenantId_integrationKey: { tenantId, integrationKey: LOYALTY_KEY } },
+    select: { status: true, activeFrom: true },
+  });
+  if (integration?.status !== "ACTIVE" || !integration.activeFrom) return [];
+
+  const [programs, orders] = await Promise.all([
+    prisma.loyaltyProgram.findMany({ where: { tenantId, status: "ACTIVE" } }),
+    prisma.order.findMany({
+      where: {
+        tenantId,
+        customerId,
+        status: { in: ["PENDING", "CONFIRMED", "IN_PROGRESS", "READY"] },
+        loyaltyAppliedAt: null,
+        createdAt: { gte: integration.activeFrom },
+      },
+      select: { total: true, deliveryFee: true },
+    }),
+  ]);
+
+  const result: { programId: string; value: number }[] = [];
+  for (const program of programs) {
+    let value = 0;
+    for (const o of orders) {
+      const amount = D2(Math.max(0, o.total - o.deliveryFee));
+      if (amount <= 0 || amount < program.minPurchase) continue;
+      value += program.type === "PURCHASES" ? 1 : amount;
+    }
+    if (value > 0) result.push({ programId: program.id, value: D2(value) });
+  }
+  return result;
+}
+
 // Lo que se le muestra a un cliente identificado: avance en cada programa activo,
-// beneficios disponibles y un historial corto.
+// lo pendiente de cobro, beneficios disponibles y un historial corto.
 export interface MyBenefitsDTO {
   firstName: string;
   progress: { programId: string; value: number; cycle: number; completed: boolean }[];
+  pending: { programId: string; value: number }[];
   rewards: LoyaltyRewardDTO[];
 }
 
@@ -883,7 +925,10 @@ export async function getMyBenefits(
   tenantId: string,
   customer: { id: string; firstName: string }
 ): Promise<MyBenefitsDTO> {
-  const data = await getCustomerLoyalty(tenantId, customer.id);
+  const [data, pending] = await Promise.all([
+    getCustomerLoyalty(tenantId, customer.id),
+    getPendingProgress(tenantId, customer.id),
+  ]);
   const available = data.rewards.filter((r) => r.state === "AVAILABLE");
   const history = data.rewards.filter((r) => r.state !== "AVAILABLE").slice(0, 10);
   return {
@@ -891,6 +936,7 @@ export async function getMyBenefits(
     progress: data.progress
       .filter((p) => p.status === "ACTIVE")
       .map((p) => ({ programId: p.programId, value: p.value, cycle: p.cycle, completed: p.completed })),
+    pending,
     rewards: [...available, ...history],
   };
 }
