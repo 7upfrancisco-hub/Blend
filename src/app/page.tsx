@@ -77,10 +77,6 @@ const FEATURES = [
     title: "Tus clientes, tuyos",
     text: "Base de clientes con historial de compras y direcciones, para volver a venderles.",
   },
-  {
-    title: "Pedidos por teléfono también",
-    text: "Cargá a mano los pedidos del mostrador o del teléfono, y asigná repartidores.",
-  },
 ];
 
 // Integraciones: funciones extra que cada local activa cuando las necesita. Se suman
