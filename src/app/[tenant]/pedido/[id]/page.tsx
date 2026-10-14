@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import PedidoClient from "./pedido-client";
 import StorefrontTheme from "@/components/StorefrontTheme";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
+import { tenantShareMetadata } from "@/lib/share-metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,11 @@ export async function generateMetadata({
   params: { tenant: string; id: string };
 }): Promise<Metadata> {
   const tenant = await resolveTenantBySlug(params.tenant);
+  const title = tenant ? `${tenant.name} | Pedidos online` : undefined;
   return {
-    title: tenant ? `${tenant.name} | Pedidos online` : undefined,
+    title,
     manifest: `/${params.tenant}/manifest.webmanifest`,
+    ...(tenant ? tenantShareMetadata(params.tenant, tenant.name, title!) : {}),
   };
 }
 

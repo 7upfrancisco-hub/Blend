@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import BlendLogo from "@/components/BlendLogo";
+import BlendCoin from "@/components/BlendCoin";
 import { formatCurrency } from "@/types";
 import { getGeneralTiers, pickTier, type Tier } from "@/lib/billing";
 import { planRangeLabel } from "@/lib/billing-shared";
@@ -65,6 +66,10 @@ const FEATURES = [
     text: "Códigos de descuento, 2x1, combos, descuentos por medio de pago y envío gratis.",
   },
   {
+    title: "Stock y recetas",
+    text: "Cargá tus insumos y las recetas: Blend descuenta lo que se vende, te avisa cuando algo se acaba y registra las mermas.",
+  },
+  {
     title: "Métricas y reportes",
     text: "Ventas por día, productos más vendidos, clientes y cancelaciones. Todo exportable en PDF.",
   },
@@ -75,6 +80,34 @@ const FEATURES = [
   {
     title: "Pedidos por teléfono también",
     text: "Cargá a mano los pedidos del mostrador o del teléfono, y asigná repartidores.",
+  },
+];
+
+// Integraciones: funciones extra que cada local activa cuando las necesita. Se suman
+// como una línea aparte en la factura mensual (el precio se consulta, no se publica
+// acá: lo define Blend por integración).
+const INTEGRATIONS = [
+  {
+    name: "Fidelización de clientes",
+    badge: "Con Blend Coins",
+    tagline: "Que tus clientes vuelvan, y vuelvan más seguido.",
+    points: [
+      "Programas por cantidad de compras o por monto acumulado, con descuentos que se aplican solos.",
+      "Cada compra suma Blend Coins: tus clientes ven su avance en una barra, en tu carta y en el seguimiento del pedido.",
+      "Se identifican con su teléfono y su email, sin apps ni cuentas.",
+      "Vos definís las reglas una sola vez y ves cuánto vuelven tus clientes.",
+    ],
+  },
+  {
+    name: "Blend Intelligence",
+    badge: "Nuevo",
+    tagline: "Tus números, explicados: qué pasa, por qué importa y qué revisar.",
+    points: [
+      "Alertas de stock bajo, suba de costos de insumos, merma y caída de ventas.",
+      "Compra sugerida según lo que realmente consumís, mostrada como estimación y con la cuenta a la vista.",
+      "Rentabilidad por producto: costo de receta, food cost y margen, para detectar lo que se vende mucho y deja poco.",
+      "Los días, horarios y productos que más venden. Sin cambiar precios ni comprar nada por tu cuenta.",
+    ],
   },
 ];
 
@@ -117,6 +150,9 @@ export default async function HomePage() {
           <nav className="flex items-center gap-1 text-sm font-medium sm:gap-2">
             <a href="#funciones" className="hidden rounded-lg px-3 py-2 hover:bg-blend-mist sm:block">
               Funciones
+            </a>
+            <a href="#integraciones" className="hidden rounded-lg px-3 py-2 hover:bg-blend-mist sm:block">
+              Integraciones
             </a>
             <a href="#planes" className="hidden rounded-lg px-3 py-2 hover:bg-blend-mist sm:block">
               Planes
@@ -200,15 +236,69 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* Integraciones */}
+      <section id="integraciones" className="scroll-mt-20 bg-blend-mist">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <p className="mb-3 inline-block rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blend-red shadow-sm">
+            Integraciones
+          </p>
+          <h2 className="text-3xl font-extrabold tracking-tight text-blend-navy">
+            Sumá más herramientas cuando las necesites
+          </h2>
+          <p className="mt-3 max-w-2xl text-slate-600">
+            Además de todo lo del panel, podés activar funciones extra para vender más y
+            decidir mejor. Las pedís desde tu panel y se suman como una línea aparte en tu
+            factura mensual.
+          </p>
+          <div className="mt-10 grid gap-6 lg:grid-cols-2">
+            {INTEGRATIONS.map((it) => (
+              <div key={it.name} className="flex flex-col rounded-2xl bg-white p-7 shadow-sm ring-1 ring-slate-100">
+                <div className="flex flex-wrap items-center gap-3">
+                  {it.name === "Fidelización de clientes" && <BlendCoin size={32} />}
+                  <h3 className="text-xl font-extrabold text-blend-navy">{it.name}</h3>
+                  <span className="rounded-full bg-blend-navy px-2.5 py-0.5 text-xs font-semibold text-white">
+                    {it.badge}
+                  </span>
+                </div>
+                <p className="mt-3 font-semibold text-blend-red">{it.tagline}</p>
+                <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-slate-600">
+                  {it.points.map((p) => (
+                    <li key={p} className="flex gap-2.5">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blend-red" />
+                      <span>{p}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          {whatsapp && (
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              <p className="text-sm text-slate-500">
+                ¿Querés ver cómo funcionan en tu local? Escribinos y te las mostramos.
+              </p>
+              <a
+                href={whatsapp}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl bg-blend-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blend-navy-dark"
+              >
+                Consultar por las integraciones
+              </a>
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Cómo funciona */}
-      <section className="bg-blend-mist">
+      <section>
         <div className="mx-auto max-w-6xl px-5 py-20">
           <h2 className="text-3xl font-extrabold tracking-tight text-blend-navy">
             Empezar es simple
           </h2>
           <ol className="mt-10 grid gap-6 sm:grid-cols-3">
             {STEPS.map((s, i) => (
-              <li key={s.title} className="rounded-2xl bg-white p-6 shadow-sm">
+              <li key={s.title} className="rounded-2xl bg-blend-mist p-6">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blend-navy text-sm font-bold text-white">
                   {i + 1}
                 </span>
@@ -228,7 +318,8 @@ export default async function HomePage() {
             <p className="mt-3 max-w-2xl text-slate-600">
               Pagás según los pedidos que recibís en el mes. A fin de mes contamos tus
               pedidos y te facturamos el plan que te corresponde: si vendés menos, pagás
-              menos. Todos los planes incluyen todas las funciones.
+              menos. Todos los planes incluyen todas las funciones del panel; las integraciones
+              se suman aparte.
             </p>
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               {plans.map((p, i) => (

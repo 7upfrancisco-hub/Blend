@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import InstalarClient from "./instalar-client";
 import StorefrontTheme from "@/components/StorefrontTheme";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
+import { tenantShareMetadata } from "@/lib/share-metadata";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +16,11 @@ export async function generateMetadata({
   params: { tenant: string };
 }): Promise<Metadata> {
   const tenant = await resolveTenantBySlug(params.tenant);
+  const title = tenant ? `Instalá ${tenant.name}` : undefined;
   return {
-    title: tenant ? `Instalá ${tenant.name}` : undefined,
+    title,
     manifest: `/${params.tenant}/manifest.webmanifest`,
+    ...(tenant ? tenantShareMetadata(params.tenant, tenant.name, title!) : {}),
   };
 }
 
