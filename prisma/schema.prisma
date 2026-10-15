@@ -691,6 +691,12 @@ model Settings {
   // botones y acentos); permite un segundo color de marca solo para esa
   // franja, para locales con más de un color característico.
   footerColor             String?
+  // Carrusel de banners/flyers de /menu (debajo de la portada). bannersEnabled
+  // es el interruptor del local; banners es la lista ordenada de URLs de
+  // imagen (array JSON de strings, tope en el schema del PATCH). Se guarda
+  // junto con el resto de la personalización, sin tabla propia.
+  bannersEnabled          Boolean   @default(false)
+  banners                 Json      @default("[]")
   themeColor              String    @default("#c92a2a")
   themeFont               String    @default("inter")
   // "Color secundario" en la jerga del local: blanco o negro, el texto/

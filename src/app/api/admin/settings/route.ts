@@ -7,6 +7,9 @@ import { requireTenantId } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
+// Tope de banners del carrusel de /menu (más de esto vuelve pesada la carta).
+const MAX_BANNERS = 8;
+
 export async function GET(request: Request) {
   const tenantId = requireTenantId(request);
   const [settings, tenant] = await Promise.all([
@@ -64,6 +67,8 @@ export async function GET(request: Request) {
     footerImageLeftUrl: null,
     footerImageRightUrl: null,
     footerColor: null,
+    bannersEnabled: false,
+    banners: [],
     themeColor: "#c92a2a",
     themeFont: "inter",
     themeOnAccent: "white",
@@ -102,6 +107,8 @@ const settingsSchema = z.object({
     .nullable()
     .refine((v) => v == null || isValidHex(v), "Color inválido (usá formato #rrggbb).")
     .optional(),
+  bannersEnabled: z.boolean().optional(),
+  banners: z.array(z.string().trim().min(1)).max(MAX_BANNERS, `Podés cargar hasta ${MAX_BANNERS} banners.`).optional(),
   themeColor: z
     .string()
     .trim()

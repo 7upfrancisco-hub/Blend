@@ -49,9 +49,17 @@ export async function GET(
     footerImageLeftUrl: null,
     footerImageRightUrl: null,
     footerColor: null,
+    bannersEnabled: false,
+    banners: [] as unknown,
   };
 
   const availability = paymentAvailability(settings);
+  // Los banners solo salen si el local los prendió; la columna es Json, así
+  // que se filtra a strings por las dudas.
+  const banners =
+    safe.bannersEnabled && Array.isArray(safe.banners)
+      ? safe.banners.filter((b): b is string => typeof b === "string" && b.length > 0)
+      : [];
 
   return NextResponse.json({
     storeName: safe.storeName,
@@ -78,6 +86,7 @@ export async function GET(
     footerImageLeftUrl: safe.footerImageLeftUrl,
     footerImageRightUrl: safe.footerImageRightUrl,
     footerColor: safe.footerColor,
+    banners,
     mpEnabled: availability.mp,
     loyaltyPrograms,
   });

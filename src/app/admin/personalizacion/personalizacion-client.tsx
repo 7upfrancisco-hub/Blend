@@ -32,10 +32,15 @@ interface ThemeSettings {
   footerImageLeftUrl: string | null;
   footerImageRightUrl: string | null;
   footerColor: string | null;
+  bannersEnabled: boolean;
+  banners: string[];
   themeColor: string;
   themeFont: string;
   themeOnAccent: string;
 }
+
+const MAX_BANNERS = 8;
+const BANNER_ASPECT = 16 / 9;
 
 export default function PersonalizacionClient() {
   const [storeName, setStoreName] = useState("");
@@ -48,6 +53,9 @@ export default function PersonalizacionClient() {
     side: "left" | "right";
   } | null>(null);
   const [footerColor, setFooterColor] = useState("");
+  const [bannersEnabled, setBannersEnabled] = useState(false);
+  const [banners, setBanners] = useState<string[]>([]);
+  const [bannerToCrop, setBannerToCrop] = useState<File | null>(null);
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
   const [themeFont, setThemeFont] = useState(DEFAULT_STOREFRONT_FONT);
   const [themeOnAccent, setThemeOnAccent] = useState<OnAccentChoice>("white");
@@ -68,6 +76,8 @@ export default function PersonalizacionClient() {
         setFooterImageLeftUrl(settings.footerImageLeftUrl ?? "");
         setFooterImageRightUrl(settings.footerImageRightUrl ?? "");
         setFooterColor(settings.footerColor ?? "");
+        setBannersEnabled(!!settings.bannersEnabled);
+        setBanners(Array.isArray(settings.banners) ? settings.banners : []);
         setThemeColor(settings.themeColor || DEFAULT_THEME_COLOR);
         setThemeFont(settings.themeFont || DEFAULT_STOREFRONT_FONT);
         setThemeOnAccent(
@@ -147,6 +157,38 @@ export default function PersonalizacionClient() {
     }
   }
 
+  function handleBannerFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadErr(null);
+    setBannerToCrop(file); // abre el editor; la subida pasa por handleBannerCropped
+  }
+
+  async function handleBannerCropped(blob: Blob) {
+    setBannerToCrop(null);
+    setUploadErr(null);
+    setUploading(true);
+    try {
+      const url = await uploadImage(blob, "banner.webp");
+      setBanners((prev) => [...prev, url].slice(0, MAX_BANNERS));
+    } catch (err) {
+      setUploadErr((err as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function moveBanner(index: number, delta: -1 | 1) {
+    setBanners((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
   // Preview en vivo: misma fórmula que usa el storefront real
   // (src/lib/theme-color.ts), así lo que se ve acá es exactamente lo que va
   // a ver el cliente.
@@ -185,6 +227,8 @@ export default function PersonalizacionClient() {
           footerImageLeftUrl: footerImageLeftUrl.trim() || null,
           footerImageRightUrl: footerImageRightUrl.trim() || null,
           footerColor: isValidHex(footerColor) ? footerColor : null,
+          bannersEnabled,
+          banners,
           themeColor: isValidHex(themeColor) ? themeColor : undefined,
           themeFont,
           themeOnAccent,
@@ -264,6 +308,107 @@ export default function PersonalizacionClient() {
               {uploadErr && <p className="text-xs text-red-600">{uploadErr}</p>}
             </div>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-3 border-b border-neutral-100 pb-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <label className="text-sm font-medium text-neutral-700">
+                Banners de la carta
+              </label>
+              <p className="mt-1 text-xs text-neutral-500">
+                Flyers o promos que se ven debajo de la portada de /menu. El
+                cliente los desliza con el dedo para pasar de uno a otro (y
+                también avanzan solos). Podés cargar hasta {MAX_BANNERS}.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bannersEnabled}
+              aria-label="Mostrar banners en la carta"
+              onClick={() => setBannersEnabled((v) => !v)}
+              className={
+                "relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition " +
+                (bannersEnabled ? "bg-brand-600" : "bg-neutral-300")
+              }
+            >
+              <span
+                className={
+                  "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all " +
+                  (bannersEnabled ? "left-[22px]" : "left-0.5")
+                }
+              />
+            </button>
+          </div>
+
+          {banners.length > 0 && (
+            <ul className="flex flex-col gap-2">
+              {banners.map((url, i) => (
+                <li
+                  key={`${i}-${url}`}
+                  className="flex items-center gap-3 rounded-lg border border-neutral-200 p-2"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={url}
+                    alt=""
+                    className="aspect-video w-32 shrink-0 rounded-md object-cover"
+                  />
+                  <span className="flex-1 text-xs text-neutral-500">
+                    Banner {i + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => moveBanner(i, -1)}
+                    disabled={i === 0}
+                    aria-label="Mover antes"
+                    className="rounded border border-neutral-300 px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveBanner(i, 1)}
+                    disabled={i === banners.length - 1}
+                    aria-label="Mover después"
+                    className="rounded border border-neutral-300 px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBanners((prev) => prev.filter((_, j) => j !== i))}
+                    className="text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Quitar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {banners.length < MAX_BANNERS && (
+            <label
+              className={
+                "inline-flex w-fit cursor-pointer items-center rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 " +
+                (uploading ? "pointer-events-none opacity-60" : "")
+              }
+            >
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleBannerFile}
+                className="hidden"
+              />
+              {uploading ? "Subiendo..." : "+ Agregar banner"}
+            </label>
+          )}
+          {bannersEnabled && banners.length === 0 && (
+            <p className="text-xs text-amber-600">
+              Todavía no cargaste ningún banner: no se va a mostrar nada.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2 border-b border-neutral-100 pb-4">
@@ -509,6 +654,15 @@ export default function PersonalizacionClient() {
           file={iconToCrop}
           onCancel={() => setIconToCrop(null)}
           onConfirm={handleIconCropped}
+        />
+      )}
+
+      {bannerToCrop && (
+        <ImageCropModal
+          file={bannerToCrop}
+          aspect={BANNER_ASPECT}
+          onCancel={() => setBannerToCrop(null)}
+          onConfirm={handleBannerCropped}
         />
       )}
 

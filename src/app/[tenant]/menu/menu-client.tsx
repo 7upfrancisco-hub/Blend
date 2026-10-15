@@ -8,6 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import InstallPwa from "@/components/InstallPwa";
 import LoyaltyPanel, { type PanelProgram } from "@/components/LoyaltyPanel";
 import BlendCoin from "@/components/BlendCoin";
+import BannerCarousel from "@/components/BannerCarousel";
 import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
 import {
   formatCurrency,
@@ -33,6 +34,8 @@ interface StoreInfo {
   footerImageLeftUrl: string | null;
   footerImageRightUrl: string | null;
   footerColor: string | null;
+  // Banners del carrusel (vacío si el local no los prendió).
+  banners: string[];
   // Programas de fidelización activos (null si el local no tiene la integración).
   loyaltyPrograms: PanelProgram[] | null;
 }
@@ -304,6 +307,10 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
             Mis beneficios
           </span>
         </button>
+      )}
+
+      {storeInfo?.banners && storeInfo.banners.length > 0 && (
+        <BannerCarousel banners={storeInfo.banners} />
       )}
 
       {error && <p className="px-6 py-4 text-sm text-red-500">{error}</p>}
