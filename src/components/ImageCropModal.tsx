@@ -27,11 +27,12 @@ function clamp(value: number, min: number, max: number): number {
 interface Props {
   file: File;
   aspect?: number; // ancho / alto, ej. 4/3. Si se omite, se ajusta a la foto.
+  outputWidth?: number; // ancho en px del recorte exportado (alto = ancho / aspect)
   onCancel: () => void;
   onConfirm: (blob: Blob) => void;
 }
 
-export default function ImageCropModal({ file, aspect, onCancel, onConfirm }: Props) {
+export default function ImageCropModal({ file, aspect, outputWidth = OUTPUT_W, onCancel, onConfirm }: Props) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(MIN_ZOOM);
@@ -47,7 +48,10 @@ export default function ImageCropModal({ file, aspect, onCancel, onConfirm }: Pr
   } | null>(null);
 
   const rawAspect = aspect ?? (natural ? natural.w / natural.h : 1);
-  const effectiveAspect = clamp(rawAspect, FRAME_W / MAX_FRAME_H, FRAME_W / MIN_FRAME_H);
+  // Con `aspect` fijo se respeta tal cual (ej. banners 3:1); el rango solo
+  // acota la proporción natural de las fotos de formato libre.
+  const effectiveAspect =
+    aspect != null ? aspect : clamp(rawAspect, FRAME_W / MAX_FRAME_H, FRAME_W / MIN_FRAME_H);
   const frameH = Math.round(FRAME_W / effectiveAspect);
 
   useEffect(() => {
@@ -112,8 +116,8 @@ export default function ImageCropModal({ file, aspect, onCancel, onConfirm }: Pr
     setExporting(true);
     try {
       const canvas = document.createElement("canvas");
-      canvas.width = OUTPUT_W;
-      canvas.height = Math.round(OUTPUT_W / effectiveAspect);
+      canvas.width = outputWidth;
+      canvas.height = Math.round(outputWidth / effectiveAspect);
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("No se pudo generar el recorte.");
 
@@ -130,7 +134,7 @@ export default function ImageCropModal({ file, aspect, onCancel, onConfirm }: Pr
         // dibuja entera donde el usuario la dejó posicionada (mover/zoom
         // siguen funcionando, pero a zoom 1 se ve completa). El resto del
         // canvas queda transparente.
-        const outputScale = OUTPUT_W / FRAME_W;
+        const outputScale = outputWidth / FRAME_W;
         ctx.drawImage(
           imgRef.current,
           0,

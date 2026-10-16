@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Carrusel de banners/flyers de /menu. Es un scroll horizontal con
-// scroll-snap: en el celular se desliza con el dedo de forma nativa (sin
-// librerías), se ve un pedazo del banner siguiente para que se note que hay
-// más, y abajo van los puntitos (tocables). Avanza solo cada tanto, y deja de
+// Carrusel de banners/flyers de /menu: franjas bajas (3:1) del ancho de la
+// carta. Es un scroll horizontal con scroll-snap: en el celular se desliza con
+// el dedo de forma nativa (sin librerías), se asoma el borde del banner
+// siguiente para que se note que hay más, y abajo van los puntitos (tocables). Avanza solo cada tanto, y deja de
 // hacerlo un rato después de que el cliente lo toca.
 const AUTOPLAY_MS = 5000;
 const PAUSE_AFTER_TOUCH_MS = 10000;
@@ -81,10 +81,7 @@ export default function BannerCarousel({ banners }: { banners: string[] }) {
         {banners.map((url, i) => (
           <div
             key={`${i}-${url}`}
-            className={
-              "shrink-0 snap-center overflow-hidden rounded-2xl border border-line shadow-sm " +
-              (count === 1 ? "w-full" : "w-[88%] sm:w-[28rem]")
-            }
+            className="w-full shrink-0 snap-center overflow-hidden rounded-2xl border border-line shadow-sm"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -92,7 +89,7 @@ export default function BannerCarousel({ banners }: { banners: string[] }) {
               alt=""
               draggable={false}
               loading={i === 0 ? "eager" : "lazy"}
-              className="aspect-video w-full select-none object-cover"
+              className="aspect-[3/1] w-full select-none object-cover"
             />
           </div>
         ))}

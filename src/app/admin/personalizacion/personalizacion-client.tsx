@@ -40,7 +40,10 @@ interface ThemeSettings {
 }
 
 const MAX_BANNERS = 8;
-const BANNER_ASPECT = 16 / 9;
+// Todos los banners salen exactamente de 1500×500 px (3:1).
+const BANNER_W = 1500;
+const BANNER_H = 500;
+const BANNER_ASPECT = BANNER_W / BANNER_H;
 
 export default function PersonalizacionClient() {
   const [storeName, setStoreName] = useState("");
@@ -317,7 +320,7 @@ export default function PersonalizacionClient() {
                 Banners de la carta
               </label>
               <p className="mt-1 text-xs text-neutral-500">
-                Flyers o promos que se ven debajo de la portada de /menu. El
+                Franjas bajas (siempre de {BANNER_W}×{BANNER_H} px: al subir una foto la ajustás en ese marco) del ancho de la carta, debajo de la portada de /menu: flyers o promos. El
                 cliente los desliza con el dedo para pasar de uno a otro (y
                 también avanzan solos). Podés cargar hasta {MAX_BANNERS}.
               </p>
@@ -353,7 +356,7 @@ export default function PersonalizacionClient() {
                   <img
                     src={url}
                     alt=""
-                    className="aspect-video w-32 shrink-0 rounded-md object-cover"
+                    className="aspect-[3/1] w-40 shrink-0 rounded-md object-cover"
                   />
                   <span className="flex-1 text-xs text-neutral-500">
                     Banner {i + 1}
@@ -661,6 +664,7 @@ export default function PersonalizacionClient() {
         <ImageCropModal
           file={bannerToCrop}
           aspect={BANNER_ASPECT}
+          outputWidth={BANNER_W}
           onCancel={() => setBannerToCrop(null)}
           onConfirm={handleBannerCropped}
         />
