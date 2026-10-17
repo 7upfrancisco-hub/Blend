@@ -21,6 +21,14 @@ export const INTEGRATION_DEFAULTS = {
     description:
       "Blend interpreta tus ventas, recetas, stock y costos y te dice qué está pasando: alertas de stock y de costos, qué conviene comprar, qué productos dejan margen y qué días y horarios venden más. Son estimaciones basadas en tu historial; no cambia precios ni compra nada por su cuenta.",
   },
+  marketing: {
+    // Arranca oculta del catálogo, igual que Intelligence: Blend le pone precio y la
+    // muestra cuando quiera (se puede activar a un local puntual desde el super-admin).
+    visible: false,
+    name: "Blend Marketing",
+    description:
+      "Convertí tus clientes y pedidos en acciones comerciales medibles: armá audiencias (por ejemplo, quienes dejaron de comprar), creá campañas con cupones y mirá cuántos clientes volvieron y cuánto vendiste. Solo se contacta a clientes que aceptaron recibir promociones.",
+  },
 } as const;
 
 export type IntegrationKey = keyof typeof INTEGRATION_DEFAULTS;

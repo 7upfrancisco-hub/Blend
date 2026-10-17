@@ -25,4 +25,4 @@ capturas row.pdf
 *.pdf
 
 # Banners de marketing (PNG de diseño; viven en el escritorio, no son parte del producto)
-marketing/
+/marketing/

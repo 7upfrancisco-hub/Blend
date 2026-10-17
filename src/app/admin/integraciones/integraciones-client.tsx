@@ -149,6 +149,14 @@ function IntegrationCard({
                 Abrir Blend Intelligence
               </Link>
             )}
+            {item.key === "marketing" && (
+              <Link
+                href="/admin/marketing"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
+              >
+                Abrir Blend Marketing
+              </Link>
+            )}
             <button
               onClick={() => setConfirming(true)}
               className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-600 transition hover:bg-neutral-50"

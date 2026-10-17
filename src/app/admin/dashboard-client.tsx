@@ -72,7 +72,7 @@ const GROUPS = [
     ],
   },
   {
-    title: "Marketing",
+    title: "Promociones",
     links: [
       {
         href: "/admin/cupones",
