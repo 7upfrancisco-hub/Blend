@@ -756,7 +756,7 @@ export default function ComandaClient() {
   const totalActive = orders?.length ?? 0;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="flex h-dvh flex-col bg-white">
       {offline && (
         <div
           role="alert"
@@ -1046,7 +1046,7 @@ export default function ComandaClient() {
         </div>
       )}
 
-      <main className="mx-auto max-w-7xl px-6 py-6">
+      <main className="flex min-h-0 w-full flex-1 flex-col px-4 pt-4">
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
             {error}
@@ -1075,15 +1075,15 @@ export default function ComandaClient() {
         {orders === null ? (
           <p className="text-neutral-500">Cargando...</p>
         ) : (
-          <div className="flex gap-4 overflow-x-auto pb-4">
+          <div className="grid min-h-0 flex-1 grid-cols-4 gap-3">
             {BOARD_COLUMNS.map((col) => {
               const items = byStatus.get(col) ?? [];
               return (
                 <section
                   key={col}
-                  className="flex w-80 shrink-0 flex-col rounded-2xl bg-neutral-100/70"
+                  className="flex min-h-0 min-w-0 flex-col rounded-t-2xl bg-neutral-100/70"
                 >
-                  <div className="flex items-center justify-between px-4 py-3">
+                  <div className="flex shrink-0 items-center justify-between px-3 py-3">
                     <h2 className="font-semibold text-neutral-700">
                       {ORDER_STATUS_LABELS[col]}
                     </h2>
@@ -1091,7 +1091,7 @@ export default function ComandaClient() {
                       {items.length}
                     </span>
                   </div>
-                  <div className="flex flex-1 flex-col gap-3 px-3 pb-3">
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-24">
                     {items.length === 0 ? (
                       <p className="px-1 py-6 text-center text-sm text-neutral-400">
                         Sin pedidos
