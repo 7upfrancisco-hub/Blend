@@ -40,10 +40,28 @@ interface ThemeSettings {
 }
 
 const MAX_BANNERS = 8;
-// Todos los banners salen exactamente de 1500×500 px (3:1).
+// Todos los banners miden exactamente 1500×500 px (3:1); cualquier otra
+// medida se rechaza al subir.
 const BANNER_W = 1500;
 const BANNER_H = 500;
-const BANNER_ASPECT = BANNER_W / BANNER_H;
+// Por debajo del límite de body de las funciones serverless (~4,5 MB).
+const MAX_BANNER_BYTES = 4 * 1024 * 1024;
+
+function readImageSize(file: File): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("El archivo no es una imagen válida."));
+    };
+    img.src = url;
+  });
+}
 
 export default function PersonalizacionClient() {
   const [storeName, setStoreName] = useState("");
@@ -58,7 +76,6 @@ export default function PersonalizacionClient() {
   const [footerColor, setFooterColor] = useState("");
   const [bannersEnabled, setBannersEnabled] = useState(false);
   const [banners, setBanners] = useState<string[]>([]);
-  const [bannerToCrop, setBannerToCrop] = useState<File | null>(null);
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
   const [themeFont, setThemeFont] = useState(DEFAULT_STOREFRONT_FONT);
   const [themeOnAccent, setThemeOnAccent] = useState<OnAccentChoice>("white");
@@ -160,20 +177,25 @@ export default function PersonalizacionClient() {
     }
   }
 
-  function handleBannerFile(e: React.ChangeEvent<HTMLInputElement>) {
+  // Los banners no se recortan ni se achican: solo se acepta una imagen que ya
+  // mida exactamente 1500×500 px y se sube tal cual.
+  async function handleBannerFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     setUploadErr(null);
-    setBannerToCrop(file); // abre el editor; la subida pasa por handleBannerCropped
-  }
-
-  async function handleBannerCropped(blob: Blob) {
-    setBannerToCrop(null);
-    setUploadErr(null);
     setUploading(true);
     try {
-      const url = await uploadImage(blob, "banner.webp");
+      const size = await readImageSize(file);
+      if (size.width !== BANNER_W || size.height !== BANNER_H) {
+        throw new Error(
+          `El banner debe medir exactamente ${BANNER_W}×${BANNER_H} px. Esta imagen mide ${size.width}×${size.height} px.`
+        );
+      }
+      if (file.size > MAX_BANNER_BYTES) {
+        throw new Error("El banner pesa más de 4 MB. Exportalo más liviano.");
+      }
+      const url = await uploadImage(file, "banner");
       setBanners((prev) => [...prev, url].slice(0, MAX_BANNERS));
     } catch (err) {
       setUploadErr((err as Error).message);
@@ -320,9 +342,12 @@ export default function PersonalizacionClient() {
                 Banners de la carta
               </label>
               <p className="mt-1 text-xs text-neutral-500">
-                Franjas bajas (siempre de {BANNER_W}×{BANNER_H} px: al subir una foto la ajustás en ese marco) del ancho de la carta, debajo de la portada de /menu: flyers o promos. El
-                cliente los desliza con el dedo para pasar de uno a otro (y
-                también avanzan solos). Podés cargar hasta {MAX_BANNERS}.
+                Franjas bajas del ancho de la carta, debajo de la portada de
+                /menu: flyers o promos. La imagen tiene que medir exactamente{" "}
+                {BANNER_W}×{BANNER_H} px (PNG, JPG o WebP); con otra medida no
+                se sube. El cliente los desliza con el dedo para pasar de uno
+                a otro (y también avanzan solos). Podés cargar hasta{" "}
+                {MAX_BANNERS}.
               </p>
             </div>
             <button
@@ -657,16 +682,6 @@ export default function PersonalizacionClient() {
           file={iconToCrop}
           onCancel={() => setIconToCrop(null)}
           onConfirm={handleIconCropped}
-        />
-      )}
-
-      {bannerToCrop && (
-        <ImageCropModal
-          file={bannerToCrop}
-          aspect={BANNER_ASPECT}
-          outputWidth={BANNER_W}
-          onCancel={() => setBannerToCrop(null)}
-          onConfirm={handleBannerCropped}
         />
       )}
 
