@@ -6,6 +6,7 @@ import {
   formatCurrency,
   ORDER_TYPE_LABELS,
   type CategoryDTO,
+  type OrderDTO,
   type OrderType,
   type PaymentProvider,
   type ProductDTO,
@@ -30,7 +31,7 @@ export default function NewOrderModal({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (order: OrderDTO) => void;
 }) {
   const [menu, setMenu] = useState<CategoryDTO[] | null>(null);
   const [deliveryFee, setDeliveryFee] = useState(0);
@@ -129,7 +130,7 @@ export default function NewOrderModal({
     setSubmitting(true);
     setError(null);
     try {
-      await apiFetch("/api/admin/orders", {
+      const created = await apiFetch<OrderDTO>("/api/admin/orders", {
         method: "POST",
         body: JSON.stringify({
           orderType,
@@ -154,7 +155,7 @@ export default function NewOrderModal({
           })),
         }),
       });
-      onCreated();
+      onCreated(created);
       onClose();
     } catch (err) {
       setError((err as ApiError).message);

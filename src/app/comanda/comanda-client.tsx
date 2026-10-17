@@ -636,6 +636,35 @@ export default function ComandaClient() {
     };
   }
 
+  // Impresión automática de un pedido que entra a cocina (aceptado desde la
+  // comanda o cargado a mano). Siempre avisa qué pasó, para que no quede en
+  // silencio si no imprime.
+  function autoPrintOrder(order: OrderDTO) {
+    if (autoPrint && printer) {
+      printTickets(order)
+        .then(() =>
+          showNotice({
+            kind: "ok",
+            text: `Tickets del pedido #${order.number} enviados a la impresora.`,
+          })
+        )
+        .catch((e) => {
+          console.error("Impresión automática falló:", e);
+          showNotice({
+            kind: "warn",
+            text: `No se pudo imprimir el pedido #${order.number}: ${
+              (e as Error)?.message ?? e
+            }`,
+          });
+        });
+    } else if (printer) {
+      showNotice({
+        kind: "warn",
+        text: `El pedido #${order.number} no se imprimió solo: la impresión automática está apagada en esta PC (🖨️ → "Imprimir automáticamente").`,
+      });
+    }
+  }
+
   async function mutate(id: string, body: OrderPatch) {
     setBusyId(id);
     setError(null);
@@ -674,29 +703,7 @@ export default function ComandaClient() {
       // Impresión automática: solo en la transición a Confirmado (aceptar).
       // Siempre avisa qué pasó, para que no quede en silencio si no imprime.
       if (body.status === "CONFIRMED" && prevStatus !== "CONFIRMED") {
-        if (autoPrint && printer) {
-          printTickets(updated)
-            .then(() =>
-              showNotice({
-                kind: "ok",
-                text: `Tickets del pedido #${updated.number} enviados a la impresora.`,
-              })
-            )
-            .catch((e) => {
-              console.error("Impresión automática falló:", e);
-              showNotice({
-                kind: "warn",
-                text: `No se pudo imprimir el pedido #${updated.number}: ${
-                  (e as Error)?.message ?? e
-                }`,
-              });
-            });
-        } else if (printer) {
-          showNotice({
-            kind: "warn",
-            text: `El pedido #${updated.number} no se imprimió solo: la impresión automática está apagada en esta PC (🖨️ → "Imprimir automáticamente").`,
-          });
-        }
+        autoPrintOrder(updated);
       }
     } catch (err) {
       setError((err as ApiError).message);
@@ -1134,10 +1141,11 @@ export default function ComandaClient() {
       {newOrderOpen && (
         <NewOrderModal
           onClose={() => setNewOrderOpen(false)}
-          onCreated={() => {
+          onCreated={(order) => {
             suppressPollUntil.current = 0;
             load();
             loadMetrics();
+            autoPrintOrder(order);
           }}
         />
       )}
