@@ -3,6 +3,7 @@ import { toPublicOrder } from "@/lib/public-order";
 import { createOrder, createOrderSchema } from "@/lib/orders";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
 import { normalizeArPhone } from "@/lib/phone";
+import { recordCheckoutOptIn } from "@/lib/marketing-consent";
 import { clientIp, rateLimit, rlKey, tooManyRequests } from "@/lib/rate-limit";
 import {
   clearLoyaltyFailures,
@@ -79,5 +80,13 @@ export async function POST(
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
   if (usesReward) await clearLoyaltyFailures(tenant.id, parsed.data.customerPhone, ip);
+  // Casilla de promociones: solo registra el "sí" (nunca revoca) y nunca hace fallar el pedido.
+  if (parsed.data.marketingOptIn && result.order.customerId) {
+    await recordCheckoutOptIn({
+      tenantId: tenant.id,
+      customerId: result.order.customerId,
+      orderId: result.order.id,
+    });
+  }
   return NextResponse.json(toPublicOrder(result.order), { status: 201 });
 }

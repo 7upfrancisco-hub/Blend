@@ -14,6 +14,7 @@ import BlendCoin from "@/components/BlendCoin";
 import { COINS_NOTE, rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
 import { coinsText } from "@/lib/coins";
 import { saveLoyaltyIdentity } from "@/lib/loyalty-client";
+import { checkoutConsentLabel } from "@/lib/marketing-shared";
 import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
 import {
   priceAutomaticDiscounts,
@@ -38,6 +39,8 @@ interface PublicSettings {
   prepTimePickupMinutes: number;
   // Programas de fidelización activos (null si el local no tiene la integración).
   loyaltyPrograms: { id: string }[] | null;
+  // El local tiene Blend Marketing: se ofrece la casilla de promociones por email.
+  marketingOptIn?: boolean;
 }
 
 // Lo que elige el cliente. Los tres los confirma el local a mano:
@@ -93,6 +96,8 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
   const [dialCode, setDialCode] = useState("+54");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  // Casilla de promociones por email: arranca sin tildar y no hace falta para pedir.
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [address, setAddress] = useState("");
   // Coordenadas de la dirección elegida en el autocompletar de Google — se
   // pierden si el cliente sigue tipeando después de elegir una sugerencia
@@ -446,6 +451,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
           paymentMethod: provider,
           couponCode: appliedCoupon?.code,
           loyaltyRewardId: appliedReward?.rewardId,
+          marketingOptIn: settings?.marketingOptIn && marketingOptIn ? true : undefined,
           changeFor:
             paymentMethod === "CASH" && changeFor.trim()
               ? Number(changeFor)
@@ -571,6 +577,22 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
               placeholder="Email*"
               className={inputClass}
             />
+            {settings?.marketingOptIn && (
+              <label className="flex items-start gap-2 text-sm text-fg">
+                <input
+                  type="checkbox"
+                  checked={marketingOptIn}
+                  onChange={(e) => setMarketingOptIn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                />
+                <span>
+                  {checkoutConsentLabel(settings.storeName)}
+                  <span className="block text-xs text-muted">
+                    Es opcional: no hace falta para hacer tu pedido. Podés pedir la baja cuando quieras.
+                  </span>
+                </span>
+              </label>
+            )}
             {orderType === "DELIVERY" && (
               <div className="flex flex-col gap-1">
                 <AddressAutocomplete

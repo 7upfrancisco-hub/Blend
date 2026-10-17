@@ -106,6 +106,7 @@ function Summary({
   onChannels: () => void;
 }) {
   const { total, withEmail } = data.customers;
+  const { emailGranted, emailRevoked } = data.consent;
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -114,6 +115,16 @@ function Summary({
           label="Con email cargado"
           value={withEmail}
           note="Tener el email no es lo mismo que haber aceptado recibir promociones."
+        />
+        <Stat
+          label="Aceptaron promociones por email"
+          value={emailGranted}
+          note="Son los únicos a los que se les podría escribir. Lo aceptan con la casilla de la carta o lo registrás vos en la ficha del cliente."
+        />
+        <Stat
+          label="Pidieron la baja"
+          value={emailRevoked}
+          note="No reciben promociones, aunque antes hayan aceptado."
         />
       </div>
 
@@ -176,8 +187,9 @@ function Channels() {
         </div>
       ))}
       <p className="text-xs text-neutral-500">
-        El consentimiento de cada cliente para recibir promociones se registra en la próxima etapa. Hasta
-        entonces ningún cliente figura como autorizado.
+        El consentimiento de cada cliente se registra por canal: con la casilla opcional de la carta o a
+        mano desde la ficha del cliente (Clientes). Un cliente sin consentimiento no recibe promociones, y
+        los avisos de su pedido no dependen de esto.
       </p>
     </div>
   );

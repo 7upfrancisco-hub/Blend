@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { ClientDetail } from "@/app/admin/fidelizacion/clients-tab";
+import ConsentPanel from "@/app/admin/marketing/consent-panel";
 import type { MyIntegrationsDTO } from "@/lib/integrations-shared";
 import { normalizeArPhone, whatsappLink } from "@/lib/phone";
 import {
@@ -171,13 +172,19 @@ function CustomerModal({
   const [error, setError] = useState<string | null>(null);
   // Fidelización: solo se muestra si el local tiene la integración activa.
   const [loyaltyActive, setLoyaltyActive] = useState(false);
+  // Blend Marketing: el consentimiento para promociones solo se muestra si la tiene activa.
+  const [marketingActive, setMarketingActive] = useState(false);
 
   useEffect(() => {
     apiFetch<CustomerDetailDTO>(`/api/admin/customers/${id}`)
       .then(setData)
       .catch((err: ApiError) => setError(err.message));
     apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
-      .then((d) => setLoyaltyActive(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE"))
+      .then((d) => {
+        const on = (key: string) => d.items.find((i) => i.key === key)?.status === "ACTIVE";
+        setLoyaltyActive(on("loyalty"));
+        setMarketingActive(on("marketing"));
+      })
       .catch(() => {});
   }, [id]);
 
@@ -265,6 +272,15 @@ function CustomerModal({
                   Fidelización
                 </p>
                 <ClientDetail customerId={id} />
+              </div>
+            )}
+
+            {marketingActive && (
+              <div className="mt-4 border-t border-neutral-100 pt-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                  Promociones (Blend Marketing)
+                </p>
+                <ConsentPanel customerId={id} hasEmail={!!data.email?.trim()} />
               </div>
             )}
 

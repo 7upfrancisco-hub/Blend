@@ -47,6 +47,9 @@ export const createOrderSchema = z
     // Beneficio de Fidelización: el cliente se identifica con el teléfono y el email
     // del pedido y elige uno de sus beneficios. No se combina con cupón.
     loyaltyRewardId: z.string().trim().max(60).optional(),
+    // Casilla de la carta: el cliente acepta recibir promociones por email (Blend
+    // Marketing). Solo la usa el checkout público; la carga manual la ignora.
+    marketingOptIn: z.boolean().optional(),
     // Topes para que un pedido armado a mano no pueda traer miles de líneas,
     // cantidades absurdas ni textos enormes (que además rompen el ticket).
     items: z

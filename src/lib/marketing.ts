@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isIntegrationActive } from "@/lib/integrations";
+import { emailConsentCounts } from "@/lib/marketing-consent";
 import type { MarketingSummaryDTO } from "@/lib/marketing-shared";
 
 // Blend Marketing (integración paga "marketing"). Solo server.
@@ -25,9 +26,10 @@ export async function marketingGate(tenantId: string): Promise<NextResponse | nu
 }
 
 export async function getMarketingSummary(tenantId: string): Promise<MarketingSummaryDTO> {
-  const [total, withEmail] = await Promise.all([
+  const [total, withEmail, consent] = await Promise.all([
     prisma.customer.count({ where: { tenantId } }),
     prisma.customer.count({ where: { tenantId, email: { not: null }, NOT: { email: "" } } }),
+    emailConsentCounts(tenantId),
   ]);
-  return { customers: { total, withEmail }, generatedAt: new Date().toISOString() };
+  return { customers: { total, withEmail }, consent, generatedAt: new Date().toISOString() };
 }
