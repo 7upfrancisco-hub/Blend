@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { isSoundEnabled, playNotice, unlockDoorbell } from "@/lib/doorbell";
 import {
   FILE_ACCEPT,
   MessageFileView,
@@ -14,7 +15,8 @@ import {
 // Dos accesos del header del local (comanda y panel):
 //  - Campanita: avisos que Blend le manda al local (solo lectura).
 //  - Asistente: chat de ida y vuelta con Blend.
-// Cada uno muestra un contador de sin leer que se actualiza solo.
+// Cada uno muestra un contador de sin leer que se actualiza solo, y cuando
+// llega algo nuevo suena un aviso y el título de la pestaña lleva "(n)".
 
 interface Summary {
   announcements: number;
@@ -155,18 +157,59 @@ export default function HeaderInbox() {
   const [summary, setSummary] = useState<Summary>({ announcements: 0, chat: 0 });
   const [open, setOpen] = useState<"announcements" | "chat" | null>(null);
 
+  // Sin leer en la última consulta (null = todavía no hubo ninguna): suena
+  // solo cuando el total SUBE, no al cargar la página ni al leer los avisos.
+  const lastUnread = useRef<number | null>(null);
+
   const refreshSummary = useCallback(async () => {
     try {
-      setSummary(await apiFetch<Summary>("/api/admin/inbox"));
+      const next = await apiFetch<Summary>("/api/admin/inbox");
+      const total = next.announcements + next.chat;
+      if (lastUnread.current !== null && total > lastUnread.current && isSoundEnabled()) {
+        playNotice();
+      }
+      lastUnread.current = total;
+      setSummary(next);
     } catch {
       /* sin conexión: se reintenta en el próximo ciclo */
     }
   }, []);
 
+  // Los navegadores no dejan sonar audio hasta el primer toque en la página.
+  useEffect(() => {
+    const unlock = () => unlockDoorbell();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
+  // Al leer los avisos el contador baja sin consultar el servidor: se baja
+  // también la referencia, o el próximo aviso no se notaría como "más".
+  const unreadNow = summary.announcements + summary.chat;
+  useEffect(() => {
+    if (lastUnread.current !== null) {
+      lastUnread.current = Math.min(lastUnread.current, unreadNow);
+    }
+  }, [unreadNow]);
+
+  // Contador en el título de la pestaña: "(2) Panel", visible aunque estén en otra.
+  const unreadTotal = summary.announcements + summary.chat;
+  useEffect(() => {
+    const strip = (t: string) => t.replace(/^\(\d+\)\s/, "");
+    const base = strip(document.title);
+    document.title = unreadTotal > 0 ? `(${unreadTotal}) ${base}` : base;
+    return () => {
+      document.title = strip(document.title);
+    };
+  }, [unreadTotal]);
+
   useEffect(() => {
     refreshSummary();
+    // Con la pestaña oculta se consulta 1 de cada 3 veces (cada ~60 s): alcanza
+    // para sonar y mostrar el contador en el título sin cargar la base.
+    let tick = 0;
     const id = setInterval(() => {
-      if (document.visibilityState === "visible") refreshSummary();
+      tick += 1;
+      if (document.visibilityState === "visible" || tick % 3 === 0) refreshSummary();
     }, SUMMARY_POLL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshSummary();

@@ -48,6 +48,29 @@ export function unlockDoorbell() {
   if (c && c.state === "suspended") void c.resume();
 }
 
+// Preferencia de sonido (la misma del botón de /comanda): si la apagaron ahí,
+// tampoco suenan los avisos de la campanita y el asistente.
+export const SOUND_PREF_KEY = "blend-comanda-sound";
+
+export function isSoundEnabled(): boolean {
+  try {
+    return localStorage.getItem(SOUND_PREF_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+// Aviso de la campanita / el asistente: dos notas cortas y ascendentes, más
+// suaves que el "ding-dong" del pedido nuevo para que no se confundan.
+export function playNotice() {
+  const c = getCtx();
+  if (!c) return;
+  if (c.state === "suspended") void c.resume();
+  const t = c.currentTime;
+  chime(c, t, 784); // G5
+  chime(c, t + 0.18, 1046.5); // C6
+}
+
 // Alarma de "sin conexión" para /comanda: tres pitidos cortos y agudos, bien
 // distintos del "ding-dong" de un pedido nuevo, para que no se confundan.
 function beep(c: AudioContext, at: number, freq: number) {

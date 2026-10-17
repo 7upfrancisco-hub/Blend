@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { normalizeArPhone, whatsappLink } from "@/lib/phone";
-import { playAlarm, playDoorbell, unlockDoorbell } from "@/lib/doorbell";
+import { SOUND_PREF_KEY, playAlarm, playDoorbell, unlockDoorbell } from "@/lib/doorbell";
 import { buildDriverMessage } from "@/lib/driver-message";
 import {
   buildComandaTicket,
@@ -71,7 +71,7 @@ const OFFLINE_AFTER_FAILURES = 3;
 const OFFLINE_AFTER_MS = 20_000;
 const FETCH_TIMEOUT_MS = 10_000;
 // Preferencia del timbre de pedidos nuevos (persiste en el navegador del local).
-const SOUND_KEY = "blend-comanda-sound";
+const SOUND_KEY = SOUND_PREF_KEY;
 // Tras una acción manual, ignoramos el resultado del próximo poll un rato para
 // que no pise el estado optimista con datos viejos.
 const SUPPRESS_POLL_MS = 4000;
