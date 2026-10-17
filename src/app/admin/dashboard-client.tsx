@@ -5,7 +5,6 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { formatCurrency } from "@/types";
 import { type MyBillingDTO, billingState, fmtDay } from "@/lib/billing-shared";
-import type { MyIntegrationsDTO } from "@/lib/integrations-shared";
 
 type Metrics = {
   orders: number;
@@ -111,19 +110,8 @@ export default function DashboardClient() {
   // Insumos bajos o sin stock (solo si el local activó el control de stock).
   const [stockAlerts, setStockAlerts] = useState<{ low: number; out: number } | null>(null);
 
-  // Fidelización (integración paga): el acceso solo aparece si el local la tiene activa.
-  const [loyaltyActive, setLoyaltyActive] = useState(false);
-  // Blend Intelligence (integración paga): mismo criterio.
-  const [intelligenceActive, setIntelligenceActive] = useState(false);
-
   useEffect(() => {
     apiFetch<MyBillingDTO>("/api/admin/billing").then(setBilling).catch(() => {});
-    apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
-      .then((d) => {
-        setLoyaltyActive(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE");
-        setIntelligenceActive(d.items.find((i) => i.key === "intelligence")?.status === "ACTIVE");
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -193,36 +181,7 @@ export default function DashboardClient() {
       </div>
 
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-        {GROUPS.map((group) =>
-          group.title === "Métricas" && intelligenceActive
-            ? {
-                ...group,
-                links: [
-                  ...group.links,
-                  {
-                    href: "/admin/inteligencia",
-                    label: "Blend Intelligence",
-                    desc: "Alertas, compra sugerida y rentabilidad",
-                  },
-                ],
-              }
-            : group
-        ).map((group) =>
-          group.title === "Marketing" && loyaltyActive
-            ? {
-                ...group,
-                links: [
-                  ...group.links.filter((l) => l.href !== "/admin/integraciones"),
-                  {
-                    href: "/admin/fidelizacion",
-                    label: "Fidelización",
-                    desc: "Programas de compras y beneficios para tus clientes",
-                  },
-                  ...group.links.filter((l) => l.href === "/admin/integraciones"),
-                ],
-              }
-            : group
-        ).map((group) => (
+        {GROUPS.map((group) => (
           <section key={group.title}>
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-neutral-400">
               {group.title}
