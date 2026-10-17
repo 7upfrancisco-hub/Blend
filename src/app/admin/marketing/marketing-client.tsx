@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import type { MyIntegrationsDTO } from "@/lib/integrations-shared";
@@ -10,7 +10,10 @@ import {
   type MarketingSummaryDTO,
   type MarketingTab,
 } from "@/lib/marketing-shared";
+import type { CampaignsListDTO } from "@/lib/marketing-campaigns-shared";
 import AudiencesTab from "./audiences-tab";
+import CampaignsTab from "./campaigns-tab";
+import TemplatesTab from "./templates-tab";
 
 // Blend Marketing (integración paga): convierte los clientes y pedidos que Blend ya
 // tiene en acciones comerciales medibles. Por ahora solo muestra datos reales; las
@@ -24,6 +27,21 @@ export default function MarketingClient() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [data, setData] = useState<MarketingSummaryDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Campañas y plantillas comparten datos: se cargan al abrir cualquiera de las dos pestañas.
+  const [list, setList] = useState<CampaignsListDTO | null>(null);
+
+  const loadList = useCallback(() => {
+    apiFetch<CampaignsListDTO>("/api/admin/marketing/campaigns")
+      .then((d) => {
+        setList(d);
+        setError(null);
+      })
+      .catch((err: ApiError) => setError(err.message));
+  }, []);
+
+  useEffect(() => {
+    if ((tab === "campanas" || tab === "plantillas") && enabled && !list) loadList();
+  }, [tab, enabled, list, loadList]);
 
   useEffect(() => {
     apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
@@ -83,6 +101,16 @@ export default function MarketingClient() {
 
           {tab === "resumen" && <Summary data={data} onChannels={() => setTab("canales")} />}
           {tab === "audiencias" && <AudiencesTab />}
+          {(tab === "campanas" || tab === "plantillas") &&
+            (list ? (
+              tab === "campanas" ? (
+                <CampaignsTab data={list} reload={loadList} />
+              ) : (
+                <TemplatesTab data={list} reload={loadList} />
+              )
+            ) : (
+              !error && <p className="text-neutral-500">Cargando...</p>
+            ))}
           {tab === "canales" && <Channels />}
         </>
       )}
@@ -131,12 +159,26 @@ function Summary({
       </div>
 
       <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-        <p className="text-sm font-semibold text-navy-900">Todavía no hay campañas</p>
-        <p className="mt-1 text-sm text-neutral-600">
-          Cuando crees campañas vas a ver acá cuántas están activas, a cuántos clientes llegaron, cuántos
-          pedidos generaron y cuánto vendieron. Por ahora no hay ningún dato de campañas porque no existe
-          ninguna.
-        </p>
+        {data.campaigns.total === 0 ? (
+          <>
+            <p className="text-sm font-semibold text-navy-900">Todavía no hay campañas</p>
+            <p className="mt-1 text-sm text-neutral-600">
+              Armá la primera en la pestaña &ldquo;Campañas&rdquo;. Cuando se puedan enviar vas a ver acá
+              cuántos clientes recibieron cada una, cuántos pedidos generó y cuánto vendió.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-semibold text-navy-900">
+              {data.campaigns.drafts} {data.campaigns.drafts === 1 ? "campaña en borrador" : "campañas en borrador"}
+              {data.campaigns.cancelled > 0 ? ` y ${data.campaigns.cancelled} cancelada${data.campaigns.cancelled === 1 ? "" : "s"}` : ""}
+            </p>
+            <p className="mt-1 text-sm text-neutral-600">
+              Ninguna se envió todavía, así que no hay enviados, entregados, pedidos ni ventas para mostrar. Esos
+              números aparecen cuando haya un canal conectado.
+            </p>
+          </>
+        )}
       </div>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">

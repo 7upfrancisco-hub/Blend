@@ -1,11 +1,13 @@
 // Tipos y textos de Blend Marketing (integración paga "marketing"). Sin imports de
 // server: se usa desde la pantalla del local y desde la carta.
 
-export type MarketingTab = "resumen" | "audiencias" | "canales";
+export type MarketingTab = "resumen" | "audiencias" | "campanas" | "plantillas" | "canales";
 
 export const TAB_LABELS: Record<MarketingTab, string> = {
   resumen: "Resumen",
   audiencias: "Audiencias",
+  campanas: "Campañas",
+  plantillas: "Plantillas",
   canales: "Canales y consentimiento",
 };
 
@@ -110,6 +112,14 @@ export interface MarketingSummaryDTO {
     // Aceptaron recibir promociones por email / pidieron la baja.
     emailGranted: number;
     emailRevoked: number;
+  };
+  // Campañas por estado (solo existen borradores y canceladas: todavía no hay envío).
+  campaigns: {
+    total: number;
+    drafts: number;
+    cancelled: number;
+    // Programadas, enviando, finalizadas, pausadas o fallidas: siempre 0 hasta que haya envío.
+    other: number;
   };
   generatedAt: string;
 }

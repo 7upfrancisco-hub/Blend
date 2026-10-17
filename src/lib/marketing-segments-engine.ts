@@ -186,3 +186,30 @@ export function resolveAudience(matched: CustomerFacts[], channel: ConsentChanne
   }
   return { eligible, excluded, reasons };
 }
+
+// --- Composición de una audiencia de campaña -------------------------------------------------
+
+export interface ComposedAudience {
+  // Cumplen la audiencia elegida y no están en ninguna de las excluidas.
+  matched: CustomerFacts[];
+  // Cuántos se sacaron por estar en una audiencia excluida.
+  removedByExclusion: number;
+}
+
+// Audiencia de una campaña: los clientes de `include` menos los de cualquiera de las audiencias
+// de `exclude`. Después se aplica la elegibilidad del canal (resolveAudience).
+export function composeAudience(
+  all: CustomerFacts[],
+  include: SegmentFilter,
+  exclude: SegmentFilter[],
+  now: number
+): ComposedAudience {
+  const included = matchSegment(all, include, now);
+  if (exclude.length === 0) return { matched: included, removedByExclusion: 0 };
+  const excludedIds = new Set<string>();
+  for (const filter of exclude) {
+    for (const c of matchSegment(all, filter, now)) excludedIds.add(c.id);
+  }
+  const matched = included.filter((c) => !excludedIds.has(c.id));
+  return { matched, removedByExclusion: included.length - matched.length };
+}

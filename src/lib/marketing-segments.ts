@@ -169,20 +169,17 @@ export async function loadFacts(tenantId: string): Promise<CustomerFacts[]> {
 
 const PREVIEW_LIMIT = 50;
 
-export function buildPreview(
-  all: CustomerFacts[],
-  filter: SegmentFilter,
+// Filas de ejemplo de una audiencia: sin teléfonos ni emails.
+export function previewRows(
+  matched: CustomerFacts[],
   channel: ConsentChannel | null,
-  now: number
-): PreviewDTO {
-  const matched = matchSegment(all, filter, now);
-  const audience = channel ? resolveAudience(matched, channel) : null;
-
+  limit: number
+): PreviewDTO["customers"] {
   // Los que compraron hace menos primero; los que nunca compraron, al final.
   const sorted = [...matched].sort(
     (a, b) => (statsOf(b.orders).lastAt ?? -1) - (statsOf(a.orders).lastAt ?? -1)
   );
-  const customers = sorted.slice(0, PREVIEW_LIMIT).map((c) => {
+  return sorted.slice(0, limit).map((c) => {
     const s = statsOf(c.orders);
     const reason = channel ? exclusionReason(c, channel) : null;
     return {
@@ -195,14 +192,23 @@ export function buildPreview(
       reason,
     };
   });
+}
 
+export function buildPreview(
+  all: CustomerFacts[],
+  filter: SegmentFilter,
+  channel: ConsentChannel | null,
+  now: number
+): PreviewDTO {
+  const matched = matchSegment(all, filter, now);
+  const audience = channel ? resolveAudience(matched, channel) : null;
   return {
     totalCustomers: all.length,
     matched: matched.length,
     channel,
     eligible: audience ? audience.eligible.length : null,
     excluded: audience ? audience.reasons : {},
-    customers,
+    customers: previewRows(matched, channel, PREVIEW_LIMIT),
     limit: PREVIEW_LIMIT,
   };
 }
@@ -377,6 +383,22 @@ export async function deleteSegment(
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const before = await prisma.marketingSegment.findFirst({ where: { id, tenantId } });
   if (!before) return { ok: false, status: 404, error: "La audiencia no existe." };
+  // Una audiencia que usa una campaña (elegida o excluida) no se borra: la campaña quedaría
+  // sin audiencia. Las campañas canceladas ya no cuentan.
+  const inUse = await prisma.marketingCampaign.count({
+    where: {
+      tenantId,
+      status: { not: "CANCELLED" },
+      OR: [{ segmentId: id }, { excludeSegmentIds: { has: id } }],
+    },
+  });
+  if (inUse > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: `No se puede eliminar: ${inUse === 1 ? "la usa una campaña" : `la usan ${inUse} campañas`}. Cancelá ${inUse === 1 ? "esa campaña" : "esas campañas"} primero.`,
+    };
+  }
   await prisma.$transaction(async (tx) => {
     await tx.marketingSegment.deleteMany({ where: { id, tenantId } });
     await logMarketingAudit(

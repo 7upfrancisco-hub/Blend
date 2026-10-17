@@ -62,6 +62,8 @@ model Tenant {
   // Blend Marketing: audiencias guardadas y registro de lo que se hizo.
   marketingSegments MarketingSegment[]
   marketingAuditLogs MarketingAuditLog[]
+  marketingTemplates MarketingTemplate[]
+  marketingCampaigns MarketingCampaign[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber   Int                 @default(0)
@@ -1088,6 +1090,7 @@ model MarketingSegment {
   filter      Json
   createdBy   String?
   updatedBy   String?
+  campaigns   MarketingCampaign[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1111,6 +1114,90 @@ model MarketingAuditLog {
   createdAt  DateTime @default(now())
 
   @@index([tenantId, createdAt])
+}
+
+// --- Blend Marketing: plantillas y campañas -----------------------------------------------
+//
+// Por ahora las campañas solo se arman y se revisan: no hay ningún canal de envío conectado,
+// así que solo existen los estados BORRADOR (editable) y CANCELADA. Los demás estados están
+// definidos para cuando haya envío real (ver src/lib/marketing-campaigns-shared.ts).
+
+enum MarketingCampaignGoal {
+  REACTIVATION
+  SECOND_PURCHASE
+  LOYALTY
+  LAUNCH
+  PROMOTION
+}
+
+enum MarketingCampaignStatus {
+  DRAFT
+  VALIDATING
+  SCHEDULED
+  SENDING
+  FINISHED
+  PAUSED
+  CANCELLED
+  FAILED
+}
+
+enum MarketingOfferType {
+  NONE
+  PERCENT
+  FIXED
+}
+
+// Mensaje reutilizable con variables ({nombre}, {local}...). El texto es siempre plano.
+model MarketingTemplate {
+  id        String           @id @default(cuid())
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String
+  name      String
+  channel   MarketingChannel
+  // Solo para email.
+  subject   String?
+  body      String
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([tenantId, name])
+}
+
+model MarketingCampaign {
+  id              String                  @id @default(cuid())
+  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId        String
+  // Nombre interno (el cliente no lo ve). Único por local.
+  name            String
+  goal            MarketingCampaignGoal
+  status          MarketingCampaignStatus @default(DRAFT)
+  channel         MarketingChannel
+  // Audiencia principal y audiencias que se EXCLUYEN. Si se borra la audiencia, la campaña
+  // queda sin audiencia (no se puede borrar una audiencia en uso por una campaña activa).
+  segment         MarketingSegment?       @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+  segmentId       String?
+  excludeSegmentIds String[]
+  // Contenido propio de la campaña (se copia de una plantilla, no se enlaza).
+  subject         String?
+  body            String
+  // Oferta opcional. El cupón real se emite recién al enviar (todavía no existe envío).
+  offerType       MarketingOfferType      @default(NONE)
+  offerValue      Float?
+  offerMinPurchase Float?
+  offerValidDays  Int?
+  // Tope de plata en descuentos para toda la campaña.
+  budgetCap       Float?
+  cancelReason    String?
+  createdBy       String?
+  updatedBy       String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId, status])
+  @@index([segmentId])
 }
 
 // Configuración de facturación de Blend (fila única, id "default").

@@ -26,10 +26,19 @@ export async function marketingGate(tenantId: string): Promise<NextResponse | nu
 }
 
 export async function getMarketingSummary(tenantId: string): Promise<MarketingSummaryDTO> {
-  const [total, withEmail, consent] = await Promise.all([
+  const [total, withEmail, consent, byStatus] = await Promise.all([
     prisma.customer.count({ where: { tenantId } }),
     prisma.customer.count({ where: { tenantId, email: { not: null }, NOT: { email: "" } } }),
     emailConsentCounts(tenantId),
+    prisma.marketingCampaign.groupBy({ by: ["status"], where: { tenantId }, _count: { _all: true } }),
   ]);
-  return { customers: { total, withEmail }, consent, generatedAt: new Date().toISOString() };
+  const count = (status: string) => byStatus.find((r) => r.status === status)?._count._all ?? 0;
+  const all = byStatus.reduce((sum, r) => sum + r._count._all, 0);
+  const campaigns = {
+    total: all,
+    drafts: count("DRAFT"),
+    cancelled: count("CANCELLED"),
+    other: all - count("DRAFT") - count("CANCELLED"),
+  };
+  return { customers: { total, withEmail }, consent, campaigns, generatedAt: new Date().toISOString() };
 }

@@ -35,15 +35,27 @@ try {
   check("sin integración activa responde 409", r.status === 409, `status ${r.status}`);
 
   // 2. La integración nace oculta: el local no puede pedirla por su cuenta.
-  const req = await requestIntegration(a.id, "marketing");
-  check("oculta: el local no puede pedirla", !req.ok && req.status === 404);
+  // (Solo si el catálogo real la tiene oculta: Blend puede mostrarla cuando quiera y entonces
+  // estos dos chequeos no aplican.)
+  const catalogRow = await prisma.integration.findUnique({ where: { key: "marketing" }, select: { visible: true } });
+  const hiddenInCatalog = catalogRow?.visible === false;
+  if (hiddenInCatalog) {
+    const req = await requestIntegration(a.id, "marketing");
+    check("oculta: el local no puede pedirla", !req.ok && req.status === 404);
+  } else {
+    results.push("SKIP oculta: el local no puede pedirla — la integración ya es visible en el catálogo");
+  }
 
   // 3. Activada solo en A (sin cobro).
   await activateIntegration(a.id, "marketing", { billingStartsAt: null });
   const mine = await listForLocal(a.id);
   check("activa en A aparece en su listado", mine.items.some((i) => i.key === "marketing" && i.status === "ACTIVE"));
   const mineB = await listForLocal(b.id);
-  check("B no ve la integración (oculta)", !mineB.items.some((i) => i.key === "marketing"));
+  if (hiddenInCatalog) {
+    check("B no ve la integración (oculta)", !mineB.items.some((i) => i.key === "marketing"));
+  } else {
+    results.push("SKIP B no ve la integración (oculta) — la integración ya es visible en el catálogo");
+  }
 
   r = await call(a.id);
   check("A: 200", r.status === 200, `status ${r.status}`);
