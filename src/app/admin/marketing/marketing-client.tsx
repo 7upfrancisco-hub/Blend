@@ -10,6 +10,7 @@ import {
   type MarketingSummaryDTO,
   type MarketingTab,
 } from "@/lib/marketing-shared";
+import AudiencesTab from "./audiences-tab";
 
 // Blend Marketing (integración paga): convierte los clientes y pedidos que Blend ya
 // tiene en acciones comerciales medibles. Por ahora solo muestra datos reales; las
@@ -81,6 +82,7 @@ export default function MarketingClient() {
           </div>
 
           {tab === "resumen" && <Summary data={data} onChannels={() => setTab("canales")} />}
+          {tab === "audiencias" && <AudiencesTab />}
           {tab === "canales" && <Channels />}
         </>
       )}

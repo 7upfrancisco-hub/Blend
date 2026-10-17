@@ -59,6 +59,9 @@ model Tenant {
   // Blend Marketing: consentimiento de los clientes para recibir promociones.
   marketingConsents MarketingConsent[]
   marketingConsentEvents MarketingConsentEvent[]
+  // Blend Marketing: audiencias guardadas y registro de lo que se hizo.
+  marketingSegments MarketingSegment[]
+  marketingAuditLogs MarketingAuditLog[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber   Int                 @default(0)
@@ -1070,6 +1073,44 @@ model MarketingConsentEvent {
 
   @@index([tenantId, createdAt])
   @@index([customerId, createdAt])
+}
+
+// Audiencia guardada de Blend Marketing: un conjunto de filtros sobre los clientes del
+// local (ver src/lib/marketing-segments-shared.ts). Es DINÁMICA: guarda las reglas, no la
+// lista de clientes; la lista se calcula con los datos de cada momento. El nombre es
+// único por local.
+model MarketingSegment {
+  id          String   @id @default(cuid())
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId    String
+  name        String
+  description String?
+  filter      Json
+  createdBy   String?
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, name])
+}
+
+// Registro de lo que se hace en Blend Marketing (quién, qué y cuándo): audiencias hoy,
+// campañas después. Nunca se edita ni se borra.
+model MarketingAuditLog {
+  id         String   @id @default(cuid())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId   String
+  // Usuario del panel que hizo el cambio.
+  actor      String?
+  // Ej.: "segment.create". entityType + entityId dicen sobre qué.
+  action     String
+  entityType String
+  entityId   String?
+  // Qué cambió (antes y después, nombres, etc.). Sin datos personales de clientes.
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, createdAt])
 }
 
 // Configuración de facturación de Blend (fila única, id "default").

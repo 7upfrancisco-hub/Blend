@@ -1,10 +1,11 @@
 // Tipos y textos de Blend Marketing (integración paga "marketing"). Sin imports de
 // server: se usa desde la pantalla del local y desde la carta.
 
-export type MarketingTab = "resumen" | "canales";
+export type MarketingTab = "resumen" | "audiencias" | "canales";
 
 export const TAB_LABELS: Record<MarketingTab, string> = {
   resumen: "Resumen",
+  audiencias: "Audiencias",
   canales: "Canales y consentimiento",
 };
 
