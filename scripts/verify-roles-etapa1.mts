@@ -46,7 +46,7 @@ try {
   check("gerente accede a todo", canAccess("MANAGER", "DELETE", "/api/admin/products/x") && canAccess("MANAGER", "GET", "/admin/metricas"));
   check("rol desconocido no accede a nada", !canAccess(null, "GET", "/comanda") && !canAccess(null, "GET", "/api/orders"));
   check("cocina entra a la comanda", canAccess("KITCHEN", "GET", "/comanda") && canAccess("KITCHEN", "GET", "/api/orders"));
-  check("cocina no entra a métricas ni clientes", !canAccess("KITCHEN", "GET", "/api/admin/metrics/history") && !canAccess("KITCHEN", "GET", "/admin/clientes"));
+  check("cocina no entra a métricas ni clientes", !canAccess("KITCHEN", "GET", "/api/admin/metrics/history") && !canAccess("KITCHEN", "GET", "/api/admin/customers") && !canAccess("KITCHEN", "GET", "/admin/stock"));
   check("cocina: método no listado = denegado", !canAccess("KITCHEN", "DELETE", "/api/admin/orders/abc") && !canAccess("KITCHEN", "PATCH", "/api/admin/products"));
   check("cocina: ruta nueva no listada = denegada", !canAccess("KITCHEN", "GET", "/api/admin/lo-que-venga") && !canAccess("KITCHEN", "GET", "/admin/lo-que-venga"));
   check("cocina: una ruta que solo empieza igual no cuela", !canAccess("KITCHEN", "GET", "/comandaX") && !canAccess("KITCHEN", "POST", "/api/admin/orders/abc/items/extra"));
@@ -112,7 +112,7 @@ try {
   check("cocina: abre /comanda", kComanda.status === 200, `status ${kComanda.status}`);
   const kInicio = await call(tKitchen, "GET", "/inicio");
   check("cocina: abre /inicio (elige comanda o panel de cocina)", kInicio.status === 200, `${kInicio.status} ${kInicio.location}`);
-  for (const p of ["/admin/metricas", "/admin/clientes", "/admin/stock", "/admin/marketing", "/admin/configuracion"]) {
+  for (const p of ["/admin/metricas", "/admin/stock", "/admin/marketing", "/admin/configuracion"]) {
     const r = await call(tKitchen, "GET", p);
     check(`cocina: pantalla ${p} → Acceso restringido`, r.status === 307 && r.location.endsWith("/acceso-restringido"), `${r.status} ${r.location}`);
   }

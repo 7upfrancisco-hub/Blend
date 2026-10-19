@@ -54,7 +54,8 @@ const CONFIG_LINKS = [
 ];
 
 // `showConfig` es false para la cocina: Configuración es del gerente. `showMenu` es solo de la
-// cocina: su acceso al Menú operativo (marcar agotados); el gerente tiene la carta completa.
+// cocina: sus accesos a Menú operativo (marcar agotados) y a Clientes (buscar y contactar); el
+// gerente tiene la carta y los clientes completos en el Dashboard.
 export default function AdminNav({
   showConfig = true,
   showMenu = false,
@@ -105,6 +106,19 @@ export default function AdminNav({
           }
         >
           Menú operativo
+        </Link>
+      )}
+      {showMenu && (
+        <Link
+          href="/admin/clientes"
+          className={
+            "rounded-lg px-3 py-2 text-sm font-medium transition " +
+            (pathname === "/admin/clientes"
+              ? "bg-brand-600 text-white"
+              : "text-neutral-600 hover:bg-brand-50 hover:text-brand-700")
+          }
+        >
+          Clientes
         </Link>
       )}
       {showConfig && (

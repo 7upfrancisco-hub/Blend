@@ -40,6 +40,9 @@ const KITCHEN_PAGES: readonly RegExp[] = [
   /^\/inicio\/?$/,
   /^\/admin\/?$/,
   /^\/admin\/menu-operativo\/?$/,
+  // Clientes: la misma dirección que el gerente, pero la página muestra la versión de atención
+  // (buscar y contactar). Solo esa dirección exacta: el resto de la API de clientes sigue cerrada.
+  /^\/admin\/clientes\/?$/,
 ];
 
 // Rutas de la API que puede usar la cocina: lo que la comanda y su dashboard necesitan.
@@ -58,6 +61,8 @@ const KITCHEN_API: readonly Rule[] = [
   { path: /^\/api\/admin\/metrics\/?$/, methods: ["GET"] },
   { path: /^\/api\/admin\/me\/?$/, methods: ["GET"] },
   { path: /^\/api\/admin\/kitchen-summary\/?$/, methods: ["GET"] },
+  // Búsqueda de clientes para atención (sin cifras comerciales ni listado completo).
+  { path: /^\/api\/admin\/customers-lookup\/?$/, methods: ["GET"] },
   // Menú operativo: marcar productos y adicionales como disponibles o agotados (solo eso).
   { path: /^\/api\/admin\/menu-availability\/?$/, methods: ["GET", "PATCH"] },
   { path: /^\/api\/admin\/drivers\/?$/, methods: ["GET"] },

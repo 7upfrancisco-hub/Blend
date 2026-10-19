@@ -148,7 +148,7 @@ try {
   check("cocina: abre /admin (su dashboard)", (await call(tK, "GET", "/admin")).status === 200);
   check("cocina: /inicio ofrece el panel de cocina", (await call(tK, "GET", "/inicio")).text.includes("Panel de cocina"));
   check("gerente: /inicio ofrece el panel de administración", (await call(tM, "GET", "/inicio")).text.includes("Panel de administración"));
-  for (const p of ["/admin/metricas", "/admin/clientes", "/admin/stock", "/admin/pedidos", "/admin/facturacion", "/admin/configuracion", "/admin/configuracion/usuarios", "/admin/marketing", "/admin/productos"]) {
+  for (const p of ["/admin/metricas", "/admin/stock", "/admin/pedidos", "/admin/facturacion", "/admin/configuracion", "/admin/configuracion/usuarios", "/admin/marketing", "/admin/productos"]) {
     const r = await call(tK, "GET", p);
     check(`cocina: ${p} → Acceso restringido`, r.status === 307 && r.location.endsWith("/acceso-restringido"), `${r.status} ${r.location}`);
   }
