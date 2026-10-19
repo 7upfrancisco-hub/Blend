@@ -14,14 +14,17 @@ export type AuditAction =
   | "USER_ROLE"
   | "USER_ACTIVE"
   | "USER_PASSWORD"
-  | "SETTINGS_CHANGED";
+  | "SETTINGS_CHANGED"
+  | "PRODUCT_AVAILABILITY"
+  | "OPTION_AVAILABILITY";
 
-export type AuditEntityType = "ORDER" | "USER" | "SETTINGS";
+export type AuditEntityType = "ORDER" | "USER" | "SETTINGS" | "MENU";
 
 export const ENTITY_TYPE_LABELS: Record<AuditEntityType, string> = {
   ORDER: "Pedidos",
   USER: "Usuarios",
   SETTINGS: "Configuración",
+  MENU: "Menú",
 };
 
 export interface AuditEntryDTO {
@@ -131,6 +134,9 @@ export function describeAudit(
       return { title: a.active ? `Reactivó a ${label}` : `Desactivó a ${label}`, detail: null };
     case "USER_PASSWORD":
       return { title: `Cambió la contraseña de ${label}`, detail: null };
+    case "PRODUCT_AVAILABILITY":
+    case "OPTION_AVAILABILITY":
+      return { title: a.available ? `Reactivó ${label}` : `Marcó agotado ${label}`, detail: null };
     case "SETTINGS_CHANGED": {
       const keys = Object.keys(a);
       return {

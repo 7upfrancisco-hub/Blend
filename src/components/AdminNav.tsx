@@ -53,8 +53,15 @@ const CONFIG_LINKS = [
   },
 ];
 
-// `showConfig` es false para la cocina: Configuración es del gerente.
-export default function AdminNav({ showConfig = true }: { showConfig?: boolean }) {
+// `showConfig` es false para la cocina: Configuración es del gerente. `showMenu` es solo de la
+// cocina: su acceso al Menú operativo (marcar agotados); el gerente tiene la carta completa.
+export default function AdminNav({
+  showConfig = true,
+  showMenu = false,
+}: {
+  showConfig?: boolean;
+  showMenu?: boolean;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -87,6 +94,19 @@ export default function AdminNav({ showConfig = true }: { showConfig?: boolean }
       >
         Dashboard
       </Link>
+      {showMenu && (
+        <Link
+          href="/admin/menu-operativo"
+          className={
+            "rounded-lg px-3 py-2 text-sm font-medium transition " +
+            (pathname === "/admin/menu-operativo"
+              ? "bg-brand-600 text-white"
+              : "text-neutral-600 hover:bg-brand-50 hover:text-brand-700")
+          }
+        >
+          Menú operativo
+        </Link>
+      )}
       {showConfig && (
       <div className="relative" ref={ref}>
         <button

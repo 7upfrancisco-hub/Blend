@@ -97,7 +97,12 @@ export default function KitchenDashboardClient() {
 
       <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
         <h3 className="font-semibold text-neutral-900">Productos agotados o pausados</h3>
-        <p className="text-xs text-neutral-400">Lo que hoy no se puede pedir en alguno de los canales</p>
+        <p className="text-xs text-neutral-400">
+          Lo que hoy no se puede pedir en alguno de los canales ·{" "}
+          <Link href="/admin/menu-operativo" className="font-medium text-brand-600 hover:underline">
+            Ir al menú operativo
+          </Link>
+        </p>
         {summary === null ? (
           <p className="mt-3 text-sm text-neutral-400">Cargando...</p>
         ) : summary.paused.length === 0 ? (

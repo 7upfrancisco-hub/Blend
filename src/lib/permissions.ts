@@ -39,6 +39,7 @@ const KITCHEN_PAGES: readonly RegExp[] = [
   /^\/comanda(\/.*)?$/,
   /^\/inicio\/?$/,
   /^\/admin\/?$/,
+  /^\/admin\/menu-operativo\/?$/,
 ];
 
 // Rutas de la API que puede usar la cocina: lo que la comanda y su dashboard necesitan.
@@ -57,6 +58,8 @@ const KITCHEN_API: readonly Rule[] = [
   { path: /^\/api\/admin\/metrics\/?$/, methods: ["GET"] },
   { path: /^\/api\/admin\/me\/?$/, methods: ["GET"] },
   { path: /^\/api\/admin\/kitchen-summary\/?$/, methods: ["GET"] },
+  // Menú operativo: marcar productos y adicionales como disponibles o agotados (solo eso).
+  { path: /^\/api\/admin\/menu-availability\/?$/, methods: ["GET", "PATCH"] },
   { path: /^\/api\/admin\/drivers\/?$/, methods: ["GET"] },
   { path: /^\/api\/admin\/menu\/?$/, methods: ["GET"] },
   { path: /^\/api\/admin\/print\/sign\/?$/, methods: ["GET", "POST"] },

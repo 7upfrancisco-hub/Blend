@@ -8,7 +8,7 @@ import type { AuditEntryDTO } from "@/lib/audit-shared";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
-const TYPES = ["ORDER", "USER", "SETTINGS"];
+const TYPES = ["ORDER", "USER", "SETTINGS", "MENU"];
 
 // "2026-10-19" → la medianoche de Argentina (03:00 UTC) de ese día, o null si no es una fecha.
 function arDate(value: string | null, addDays = 0): Date | null {

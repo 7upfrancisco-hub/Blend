@@ -60,7 +60,7 @@ export default function AdminHeader({
             </span>
           )}
           <div className="flex items-center gap-1">
-            <AdminNav showConfig={isManager} />
+            <AdminNav showConfig={isManager} showMenu={me?.role === "KITCHEN"} />
             <LogoutButton />
           </div>
         </div>
