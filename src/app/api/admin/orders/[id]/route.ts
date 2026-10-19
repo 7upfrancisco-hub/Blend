@@ -153,11 +153,15 @@ export async function PATCH(
         // Igual con un beneficio de fidelización: vuelve a estar disponible.
         await releaseOrderReward(tx, params.id, tenantId);
       }
+      // Solo si todavía no estaba cobrado: con dos pedidos de cobro simultáneos, uno solo pasa de
+      // pendiente a confirmado y es el único que queda en la auditoría.
+      let paidNow = false;
       if (markPaid) {
-        await tx.payment.update({
-          where: { orderId: params.id },
+        const paid = await tx.payment.updateMany({
+          where: { orderId: params.id, status: { not: "CONFIRMED" } },
           data: { status: "CONFIRMED" },
         });
+        paidNow = paid.count > 0;
       }
       // Auditoría: quién hizo cada cambio, en la misma transacción que el cambio.
       const actor = getActor(request);
@@ -184,7 +188,7 @@ export async function PATCH(
           after: { status: statusChange },
         });
       }
-      if (markPaid && existing.payment && existing.payment.status !== "CONFIRMED") {
+      if (paidNow && existing.payment) {
         await recordAudit(tx, {
           ...base,
           action: "ORDER_PAID",

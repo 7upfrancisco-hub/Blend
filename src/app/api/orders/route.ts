@@ -63,5 +63,13 @@ export async function GET(request: Request) {
     orderBy: { createdAt: "asc" },
   });
 
+  // El detalle crudo de la pasarela de pago (rawPayload, providerRef) no le sirve a la cocina.
+  if (getUserRole(request) !== "MANAGER") {
+    return NextResponse.json(
+      orders.map((o) =>
+        o.payment ? { ...o, payment: { ...o.payment, rawPayload: null, providerRef: null } } : o
+      )
+    );
+  }
   return NextResponse.json(orders);
 }

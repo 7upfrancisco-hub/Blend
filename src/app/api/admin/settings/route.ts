@@ -14,8 +14,23 @@ export const dynamic = "force-dynamic";
 // Tope de banners del carrusel de /menu (más de esto vuelve pesada la carta).
 const MAX_BANNERS = 8;
 
+// Lo que la comanda y la toma de pedidos necesitan de la configuración. La cocina recibe SOLO esto:
+// no el resto (conexión de Mercado Pago, alias, medios de pago, stock, diseño de la carta...).
+const KITCHEN_READ_FIELDS = [
+  "storeName",
+  "storePhone",
+  "storeAddress",
+  "storeOpen",
+  "deliveryEnabled",
+  "pickupEnabled",
+  "prepTimeDeliveryMinutes",
+  "prepTimePickupMinutes",
+  "deliveryFee",
+] as const;
+
 export async function GET(request: Request) {
   const tenantId = requireTenantId(request);
+  const isManager = getUserRole(request) === "MANAGER";
   const [settings, tenant] = await Promise.all([
     prisma.settings.findUnique({ where: { tenantId } }),
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } }),
@@ -32,6 +47,13 @@ export async function GET(request: Request) {
     const { mpAccessToken, mpRefreshToken, ...rest } = settings;
     void mpAccessToken;
     void mpRefreshToken;
+    if (!isManager) {
+      const row = settings as Record<string, unknown>;
+      return NextResponse.json({
+        ...Object.fromEntries(KITCHEN_READ_FIELDS.map((k) => [k, row[k]])),
+        tenantSlug: tenant?.slug ?? null,
+      });
+    }
     return NextResponse.json({
       ...rest,
       tenantSlug: tenant?.slug ?? null,

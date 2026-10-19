@@ -136,6 +136,27 @@ try {
   check("cocina: registra el cobro", (await call(tK, "PATCH", `/api/admin/orders/${pend}`, { markPaid: true })).status === 200 && (await prisma.payment.findUnique({ where: { orderId: pend } }))?.status === "CONFIRMED");
   check("cocina: cancela con motivo", (await call(tK, "PATCH", `/api/admin/orders/${pend}`, { status: "CANCELLED", cancelReason: "Cliente no responde" })).status === 200);
 
+  // ----- 5b. La cocina solo recibe los datos que usa ---------------------------------------------------
+  await prisma.settings.update({ where: { tenantId }, data: { bankAlias: "mi.alias.secreto", mpUserId: "MP-123456" } });
+  await prisma.driver.create({ data: { tenantId, name: "Pedro Repartidor", phone: "5493462000000", documentId: "DNI-30111222", address: "Calle Privada 99", licensePlate: "AB123CD", notes: "nota personal" } });
+  const pendPay = await prisma.order.findFirstOrThrow({ where: { tenantId }, include: { payment: true }, orderBy: { number: "asc" } });
+  const payId = (await prisma.payment.findFirstOrThrow({ where: { order: { tenantId } } })).id;
+  await prisma.payment.update({ where: { id: payId }, data: { rawPayload: "RAW-DE-LA-PASARELA", providerRef: "REF-INTERNA-1" } });
+  void pendPay;
+  const setK = await call(tK, "GET", "/api/admin/settings");
+  check("cocina: la configuración trae solo lo que usa la comanda (sin alias, sin Mercado Pago)", setK.status === 200 && !/mi\.alias|MP-123456|mpUserId|bankAlias|mpConnectedAt|stockEnabled|themeColor/.test(setK.text) && setK.json.storeName === "Heladería Demo" && "deliveryFee" in setK.json && "storeOpen" in setK.json, Object.keys(setK.json).join());
+  const setM = await call(tM, "GET", "/api/admin/settings");
+  check("gerente: la configuración sigue completa", setM.json.bankAlias === "mi.alias.secreto" && setM.json.mpUserId === "MP-123456");
+  const drK = await call(tK, "GET", "/api/admin/drivers");
+  check("cocina: los repartidores traen nombre y teléfono, NO DNI, dirección, patente ni notas", drK.status === 200 && drK.json.length === 1 && drK.json[0].name === "Pedro Repartidor" && drK.json[0].phone === "5493462000000" && !/DNI-30111222|Calle Privada|AB123CD|nota personal/.test(drK.text));
+  check("gerente: los repartidores siguen completos", (await call(tM, "GET", "/api/admin/drivers")).text.includes("DNI-30111222"));
+  // Con todos los estados (el pedido cobrado ya quedó cancelado más arriba y no está entre los activos).
+  const allStatuses = "/api/orders?status=PENDING,CONFIRMED,IN_PROGRESS,READY,DELIVERED,CANCELLED";
+  const ordK = await call(tK, "GET", allStatuses);
+  const ordM = await call(tM, "GET", allStatuses);
+  check("cocina: los pedidos NO traen el detalle crudo de la pasarela de pago", ordK.status === 200 && !/RAW-DE-LA-PASARELA|REF-INTERNA-1/.test(ordK.text) && ordK.json.some((o: any) => o.payment));
+  check("gerente: los pedidos siguen trayendo todo", /RAW-DE-LA-PASARELA/.test(ordM.text));
+
   // ----- 6. Quién soy -------------------------------------------------------------------------------------
   const meK = await call(tK, "GET", "/api/admin/me");
   check("/me cocina: nombre y rol", meK.json?.name === "Juan Cocina" && meK.json?.role === "KITCHEN", JSON.stringify(meK.json));

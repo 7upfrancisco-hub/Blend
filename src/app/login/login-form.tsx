@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import BlendLogo from "@/components/BlendLogo";
+import { resetMe } from "@/lib/use-me";
 
 // Login de cada local (tenant) con la marca Blend. Sin `?next=`, termina en
 // /inicio, donde el local elige entre la comanda y el panel.
@@ -38,6 +39,7 @@ export default function LoginForm() {
         setError(data.error ?? "No se pudo iniciar sesión.");
         return;
       }
+      resetMe(); // que el encabezado no muestre al usuario anterior
       router.push(searchParams.get("next") || "/inicio");
       router.refresh();
     } finally {

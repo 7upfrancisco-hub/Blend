@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { resetMe } from "@/lib/use-me";
 
 // `endpoint`/`redirectTo` por defecto son los del login de tenant
 // (/login). El super-admin de Blend (Fase 26c) reusa este mismo botón
@@ -19,6 +20,7 @@ export default function LogoutButton({
 
   async function handleLogout() {
     await fetch(endpoint, { method: "POST" });
+    resetMe();
     router.push(redirectTo);
     router.refresh();
   }

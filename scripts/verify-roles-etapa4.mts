@@ -98,6 +98,11 @@ try {
   rows = await audit({ entityId: o1.id, action: "ORDER_PAID" });
   check("el cobro queda UNA sola vez, con monto y medio, aunque se repita", rows.length === 1 && rows[0].actorUsername === kitchen.username && (rows[0].after as any).amount === 2000 && (rows[0].after as any).provider === "CASH", JSON.stringify(rows.map((r) => r.after)));
 
+  // Cinco pedidos de cobro simultáneos del mismo pedido: se cobra una vez y queda UN solo registro.
+  const racePay = await order("CONFIRMED");
+  const payBurst = await Promise.all(Array.from({ length: 5 }, () => call(tK, "PATCH", `/api/admin/orders/${racePay.id}`, { markPaid: true })));
+  check("5 cobros simultáneos del mismo pedido: todos OK, un solo registro de auditoría", payBurst.every((r) => r.status === 200) && (await audit({ entityId: racePay.id, action: "ORDER_PAID" })).length === 1, `${(await audit({ entityId: racePay.id, action: "ORDER_PAID" })).length} registros`);
+
   const d = await order("CONFIRMED", { type: "DELIVERY" });
   await call(tK, "PATCH", `/api/admin/orders/${d.id}`, { driverId: driver.id });
   await call(tK, "PATCH", `/api/admin/orders/${d.id}`, { driverId: driver.id });

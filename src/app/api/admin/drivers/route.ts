@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireTenantId } from "@/lib/tenant";
+import { getUserRole, requireTenantId } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,23 @@ export async function GET(request: Request) {
     where: { tenantId },
     orderBy: [{ active: "desc" }, { name: "asc" }],
   });
+  // La cocina asigna repartidores desde la comanda: necesita nombre y teléfono, no el DNI, la
+  // dirección, la patente ni las notas personales del repartidor.
+  if (getUserRole(request) !== "MANAGER") {
+    return NextResponse.json(
+      drivers.map((d) => ({
+        id: d.id,
+        name: d.name,
+        phone: d.phone,
+        vehicle: d.vehicle,
+        licensePlate: null,
+        documentId: null,
+        address: null,
+        notes: null,
+        active: d.active,
+      }))
+    );
+  }
   return NextResponse.json(drivers);
 }
 

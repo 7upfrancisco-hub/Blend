@@ -39,9 +39,15 @@ export const config = {
 // La respuesta se guarda 30 s por instancia: la comanda consulta cada pocos segundos y no hace
 // falta preguntar en cada una. Por eso un cambio tarda hasta 30 s en aplicarse.
 // Si la consulta falla, un problema nuestro no debe cortarle el servicio a un local en plena
-// atención: el local y el usuario se dejan pasar, pero el rol NO se asume gerente — se usa el
-// último conocido o, si no hay, el más restringido que todavía deja operar la comanda.
+// atención: se sigue con el último estado conocido (local, usuario y rol) o, si no hay ninguno,
+// se deja pasar pero con el rol NO asumido como gerente: el más restringido que todavía deja
+// operar la comanda. Esa respuesta de emergencia se guarda poco (5 s) para reintentar pronto sin
+// que cada pedido espere el timeout de la consulta.
 const STATE_TTL_MS = 30_000;
+const FAILURE_TTL_MS = 5_000;
+const QUERY_TIMEOUT_MS = 4_000;
+// Tope de entradas guardadas por instancia (una por local+usuario): si se llena, se vacía.
+const CACHE_MAX_ENTRIES = 5_000;
 
 interface SessionState {
   tenantActive: boolean;
@@ -49,7 +55,7 @@ interface SessionState {
   role: UserRole | null;
 }
 
-const stateCache = new Map<string, { state: SessionState; at: number }>();
+const stateCache = new Map<string, { state: SessionState; at: number; ttl: number }>();
 
 async function getSessionState(
   tenantId: string,
@@ -60,7 +66,7 @@ async function getSessionState(
   const isSupport = sub.startsWith(SUPPORT_SUB_PREFIX);
   const key = `${tenantId}|${isSupport ? "support" : sub}`;
   const hit = stateCache.get(key);
-  if (hit && Date.now() - hit.at < STATE_TTL_MS) return hit.state;
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.state;
 
   try {
     const query =
@@ -69,6 +75,8 @@ async function getSessionState(
     const res = await fetch(`${origin}/api/internal/tenant-active?${query}`, {
       headers: { "x-internal-key": process.env.AUTH_SECRET ?? "" },
       cache: "no-store",
+      // Sin límite, una consulta colgada colgaba TODOS los pedidos del local.
+      signal: AbortSignal.timeout(QUERY_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = (await res.json()) as {
@@ -82,14 +90,17 @@ async function getSessionState(
           userActive: body.user?.active === true,
           role: body.user ? parseRole(body.user.role) : null,
         };
-    stateCache.set(key, { state, at: Date.now() });
+    if (stateCache.size >= CACHE_MAX_ENTRIES) stateCache.clear();
+    stateCache.set(key, { state, at: Date.now(), ttl: STATE_TTL_MS });
     return state;
   } catch {
-    return {
-      tenantActive: true,
-      userActive: true,
-      role: isSupport ? "MANAGER" : hit?.state.role ?? FALLBACK_ROLE,
-    };
+    // Con un estado anterior se sigue con ese (aunque ya esté vencido): es lo último que se sabe
+    // de verdad. Sin ninguno, se deja pasar con el rol más restringido.
+    const state: SessionState = hit
+      ? hit.state
+      : { tenantActive: true, userActive: true, role: isSupport ? "MANAGER" : FALLBACK_ROLE };
+    stateCache.set(key, { state, at: Date.now(), ttl: FAILURE_TTL_MS });
+    return state;
   }
 }
 
