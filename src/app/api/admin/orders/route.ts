@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createOrder, type CreateOrderInput } from "@/lib/orders";
 import { requireTenantId } from "@/lib/tenant";
+import { getActor, recordAuditSafe } from "@/lib/audit";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -66,5 +68,15 @@ export async function POST(request: Request) {
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
+  // Quién cargó el pedido (los del checkout público no tienen usuario y no se registran).
+  await recordAuditSafe(prisma, {
+    tenantId,
+    actor: getActor(request),
+    action: "ORDER_CREATED",
+    entityType: "ORDER",
+    entityId: result.order.id,
+    entityLabel: `Pedido #${result.order.number}`,
+    after: { total: result.order.total, orderType: result.order.orderType },
+  });
   return NextResponse.json(result.order, { status: 201 });
 }

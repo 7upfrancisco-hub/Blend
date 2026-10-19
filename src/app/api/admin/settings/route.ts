@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isValidHex, isOnAccentChoice } from "@/lib/theme-color";
 import { isStorefrontFontKey } from "@/lib/storefront-fonts";
-import { requireTenantId } from "@/lib/tenant";
+import { getUserRole, requireTenantId } from "@/lib/tenant";
+import { KITCHEN_SETTINGS_FIELDS } from "@/lib/permissions";
+import { getActor } from "@/lib/audit";
+import { MAX_DAY_CUTOFF_MINUTES } from "@/lib/jornada";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +101,8 @@ const settingsSchema = z.object({
   closedImageUrl: z.string().trim().nullable().optional(),
   prepTimeDeliveryMinutes: z.number().int().min(0).max(240).optional(),
   prepTimePickupMinutes: z.number().int().min(0).max(240).optional(),
+  // Jornada operativa: minutos después de medianoche en que empieza el día del local.
+  dayCutoffMinutes: z.number().int().min(0).max(MAX_DAY_CUTOFF_MINUTES).optional(),
   coverImageUrl: z.string().trim().nullable().optional(),
   iconUrl: z.string().trim().nullable().optional(),
   footerImageLeftUrl: z.string().trim().nullable().optional(),
@@ -128,7 +134,24 @@ const settingsSchema = z.object({
 
 export async function PATCH(request: Request) {
   const tenantId = requireTenantId(request);
-  const parsed = settingsSchema.safeParse(await request.json().catch(() => null));
+  const raw = await request.json().catch(() => null);
+
+  // La cocina solo puede abrir/cerrar el local, pausar canales y ajustar la demora (lo que hace
+  // desde la comanda). Cualquier otro campo —aunque venga mezclado con uno permitido— se rechaza
+  // entero: no se guarda nada a medias.
+  const isManager = getUserRole(request) === "MANAGER";
+  if (!isManager) {
+    const allowed: readonly string[] = KITCHEN_SETTINGS_FIELDS;
+    const keys = raw && typeof raw === "object" ? Object.keys(raw) : [];
+    if (keys.length === 0 || keys.some((k) => !allowed.includes(k))) {
+      return NextResponse.json(
+        { error: "No tenés permiso para cambiar esa configuración.", code: "forbidden" },
+        { status: 403 }
+      );
+    }
+  }
+
+  const parsed = settingsSchema.safeParse(raw);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Datos inválidos." },
@@ -136,6 +159,37 @@ export async function PATCH(request: Request) {
     );
   }
   const body = parsed.data;
+
+  // Auditoría: qué campos cambiaron de verdad (valor anterior y nuevo). Los textos largos y las
+  // listas se resumen para que el registro no se llene de imágenes o banners.
+  const current = await prisma.settings.findUnique({ where: { tenantId } });
+  const brief = (v: unknown) =>
+    Array.isArray(v) ? `${v.length} elementos` : typeof v === "string" && v.length > 120 ? `${v.slice(0, 120)}…` : v;
+  const beforeVals: Record<string, unknown> = {};
+  const afterVals: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(body)) {
+    const old = (current as Record<string, unknown> | null)?.[key];
+    if (JSON.stringify(old ?? null) !== JSON.stringify(value ?? null)) {
+      beforeVals[key] = brief(old ?? null);
+      afterVals[key] = brief(value ?? null);
+    }
+  }
+  const auditOps =
+    Object.keys(afterVals).length > 0
+      ? [
+          prisma.auditLog.create({
+            data: {
+              tenantId,
+              actorUsername: getActor(request).username,
+              actorRole: getActor(request).role,
+              action: "SETTINGS_CHANGED",
+              entityType: "SETTINGS",
+              before: beforeVals as Prisma.InputJsonValue,
+              after: afterVals as Prisma.InputJsonValue,
+            },
+          }),
+        ]
+      : [];
 
   // storeName es obligatorio al CREAR la fila (no tiene default razonable);
   // si todavía no existe Settings para este tenant y el PATCH no lo manda
@@ -157,11 +211,22 @@ export async function PATCH(request: Request) {
     ...(body.storeName
       ? [prisma.tenant.update({ where: { id: tenantId }, data: { name: body.storeName } })]
       : []),
+    ...auditOps,
   ]);
 
   // Mismo criterio que el GET: nunca devolver los tokens de MP al navegador.
   const { mpAccessToken, mpRefreshToken, ...rest } = settings;
   void mpAccessToken;
   void mpRefreshToken;
+  if (!isManager) {
+    // La cocina recibe solo los campos que puede tocar, no la configuración completa.
+    return NextResponse.json({
+      storeOpen: settings.storeOpen,
+      deliveryEnabled: settings.deliveryEnabled,
+      pickupEnabled: settings.pickupEnabled,
+      prepTimeDeliveryMinutes: settings.prepTimeDeliveryMinutes,
+      prepTimePickupMinutes: settings.prepTimePickupMinutes,
+    });
+  }
   return NextResponse.json({ ...rest, mpOwnConnected: !!settings.mpConnectedAt });
 }

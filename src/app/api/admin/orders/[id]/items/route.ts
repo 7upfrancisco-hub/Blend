@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { editOrderItemsSchema, updateOrderItems } from "@/lib/orders";
 import { requireTenantId } from "@/lib/tenant";
+import { getActor } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function POST(
     );
   }
 
-  const result = await updateOrderItems(params.id, parsed.data, tenantId);
+  const result = await updateOrderItems(params.id, parsed.data, tenantId, getActor(request));
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

@@ -1,8 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import AdminNav from "@/components/AdminNav";
 import LogoutButton from "@/components/LogoutButton";
 import BlendLogo from "@/components/BlendLogo";
 import HeaderInbox from "@/components/HeaderInbox";
+import { ROLE_LABELS } from "@/lib/permissions";
+import { useMe } from "@/lib/use-me";
 
 // Header compartido por el panel (/admin/*) y la comanda. La marca "Blend" y
 // los accesos Dashboard / Configuración / Cerrar sesión se ven IGUAL en las dos
@@ -24,6 +28,12 @@ export default function AdminHeader({
   extras?: React.ReactNode;
   wide?: boolean;
 }) {
+  // Los avisos y el asistente de Blend y la Configuración son del gerente: la cocina ve su
+  // nombre y su rol. Hasta que llega el rol (una fracción de segundo) se muestra el
+  // encabezado completo, para que al gerente no le salte el diseño; es solo presentación,
+  // el servidor ya le niega esas rutas a la cocina.
+  const me = useMe();
+  const isManager = me?.role !== "KITCHEN";
   return (
     <header className="border-b border-neutral-200 bg-white">
       <div
@@ -43,9 +53,14 @@ export default function AdminHeader({
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap text-sm">
           {extras}
-          <HeaderInbox />
+          {isManager && <HeaderInbox />}
+          {me && (
+            <span className="text-neutral-500" title={me.username}>
+              {me.name} · {ROLE_LABELS[me.role]}
+            </span>
+          )}
           <div className="flex items-center gap-1">
-            <AdminNav />
+            <AdminNav showConfig={isManager} />
             <LogoutButton />
           </div>
         </div>

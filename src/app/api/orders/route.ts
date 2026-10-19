@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireTenantId } from "@/lib/tenant";
+import { getUserRole, requireTenantId } from "@/lib/tenant";
+import { getJornadaStart } from "@/lib/jornada";
 
 export const dynamic = "force-dynamic";
 
@@ -34,10 +35,19 @@ export async function GET(request: Request) {
     statuses = parsed.data;
   }
 
+  // Los pedidos terminados (entregados / cancelados) de jornadas anteriores son historial del
+  // negocio: la cocina solo ve los de la jornada en curso, para poder atender un reclamo.
+  const finishedAsked = statuses?.some((s) => s === "DELIVERED" || s === "CANCELLED");
+  const finishedSince =
+    finishedAsked && getUserRole(request) !== "MANAGER"
+      ? { createdAt: { gte: await getJornadaStart(tenantId) } }
+      : undefined;
+
   const orders = await prisma.order.findMany({
     where: {
       tenantId,
       status: statuses ? { in: statuses } : { notIn: ["DELIVERED", "CANCELLED"] },
+      ...finishedSince,
     },
     include: {
       items: { include: { options: true } },

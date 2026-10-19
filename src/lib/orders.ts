@@ -3,6 +3,7 @@ import { soldOutError } from "@/lib/stock-availability";
 import { effectiveMax, effectiveMin } from "@/lib/modifier-limits";
 import { nextOrderNumber } from "@/lib/order-number";
 import { z } from "zod";
+import { recordAudit, type Actor } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { normalizeArPhone } from "@/lib/phone";
 import { priceCoupon } from "@/lib/coupons";
@@ -269,7 +270,9 @@ const EDITABLE_STATUSES = [
 export async function updateOrderItems(
   orderId: string,
   input: EditOrderItemsInput,
-  tenantId: string
+  tenantId: string,
+  // Quién edita, para dejarlo en la auditoría (se registra en la misma transacción).
+  actor?: Actor
 ): Promise<CreateOrderResult> {
   const existing = await prisma.order.findFirst({
     where: { id: orderId, tenantId },
@@ -375,6 +378,20 @@ export async function updateOrderItems(
       await tx.payment.update({
         where: { orderId },
         data: { amount: total },
+      });
+    }
+    if (actor) {
+      const summary = (rows: { productName: string; quantity: number }[]) =>
+        rows.map((r) => `${r.quantity}× ${r.productName}`).join(", ");
+      await recordAudit(tx, {
+        tenantId,
+        actor,
+        action: "ORDER_ITEMS",
+        entityType: "ORDER",
+        entityId: orderId,
+        entityLabel: `Pedido #${existing.number}`,
+        before: { total: existing.total, items: summary(existing.items) },
+        after: { total, items: summary(create as { productName: string; quantity: number }[]) },
       });
     }
     return tx.order.findUniqueOrThrow({

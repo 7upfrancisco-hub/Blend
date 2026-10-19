@@ -19,12 +19,29 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
 
-  const id = new URL(request.url).searchParams.get("id");
+  const params = new URL(request.url).searchParams;
+  const id = params.get("id");
   if (!id) return NextResponse.json({ error: "Falta id." }, { status: 400 });
 
   const tenant = await prisma.tenant.findUnique({
     where: { id },
     select: { active: true },
   });
-  return NextResponse.json({ active: tenant?.active === true });
+
+  // Roles y permisos: con `username` también devuelve el estado de ESE usuario, para
+  // que el middleware corte la sesión de una cuenta desactivada o borrada y use el
+  // rol vigente (no uno viejo guardado en la cookie). El usuario tiene que ser del
+  // mismo local que la sesión: si no, se lo trata como inexistente.
+  const username = params.get("username");
+  if (username === null) return NextResponse.json({ active: tenant?.active === true });
+
+  const user = await prisma.user.findUnique({
+    where: { username },
+    select: { tenantId: true, active: true, role: true },
+  });
+  const valid = user !== null && user.tenantId === id;
+  return NextResponse.json({
+    active: tenant?.active === true,
+    user: valid ? { active: user.active, role: user.role } : null,
+  });
 }

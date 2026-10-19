@@ -10,6 +10,7 @@ import { canTransition, transitionError } from "@/lib/order-status";
 import { applyStockAfterDelivery } from "@/lib/stock-orders";
 import { applyLoyaltyAfterDelivery, releaseOrderReward } from "@/lib/loyalty";
 import { requireTenantId } from "@/lib/tenant";
+import { getActor, recordAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +73,7 @@ export async function PATCH(
 
   const existing = await prisma.order.findFirst({
     where: { id: params.id, tenantId },
-    include: { payment: true },
+    include: { payment: true, driver: { select: { name: true } } },
   });
   if (!existing) {
     return NextResponse.json(
@@ -91,6 +92,7 @@ export async function PATCH(
     );
   }
 
+  let newDriverName: string | null = null;
   if (driverId) {
     if (existing.orderType !== "DELIVERY") {
       return NextResponse.json(
@@ -107,6 +109,7 @@ export async function PATCH(
         { status: 400 }
       );
     }
+    newDriverName = driver.name;
   }
 
   if (markPaid) {
@@ -154,6 +157,59 @@ export async function PATCH(
         await tx.payment.update({
           where: { orderId: params.id },
           data: { status: "CONFIRMED" },
+        });
+      }
+      // Auditoría: quién hizo cada cambio, en la misma transacción que el cambio.
+      const actor = getActor(request);
+      const base = {
+        tenantId,
+        actor,
+        entityType: "ORDER" as const,
+        entityId: params.id,
+        entityLabel: `Pedido #${existing.number}`,
+      };
+      if (statusChange === "CANCELLED") {
+        await recordAudit(tx, {
+          ...base,
+          action: "ORDER_CANCELLED",
+          before: { status: existing.status },
+          after: { status: statusChange },
+          reason: cancelReason,
+        });
+      } else if (statusChange) {
+        await recordAudit(tx, {
+          ...base,
+          action: "ORDER_STATUS",
+          before: { status: existing.status },
+          after: { status: statusChange },
+        });
+      }
+      if (markPaid && existing.payment && existing.payment.status !== "CONFIRMED") {
+        await recordAudit(tx, {
+          ...base,
+          action: "ORDER_PAID",
+          before: { paymentStatus: existing.payment.status },
+          after: {
+            paymentStatus: "CONFIRMED",
+            provider: existing.payment.provider,
+            amount: existing.payment.amount,
+          },
+        });
+      }
+      if (driverId !== undefined && driverId !== existing.driverId) {
+        await recordAudit(tx, {
+          ...base,
+          action: "ORDER_DRIVER",
+          before: { driver: existing.driver?.name ?? null },
+          after: { driver: newDriverName },
+        });
+      }
+      if (extraDelayMinutes !== undefined && extraDelayMinutes !== existing.extraDelayMinutes) {
+        await recordAudit(tx, {
+          ...base,
+          action: "ORDER_DELAY",
+          before: { extraDelayMinutes: existing.extraDelayMinutes },
+          after: { extraDelayMinutes },
         });
       }
       return tx.order.findUniqueOrThrow({

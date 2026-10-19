@@ -9,7 +9,14 @@ import {
   SESSION_RENEW_AFTER_SECONDS,
   SUPERADMIN_SESSION_COOKIE,
 } from "@/lib/auth";
-import { TENANT_HEADER, USER_HEADER } from "@/lib/tenant";
+import { ROLE_HEADER, TENANT_HEADER, USER_HEADER } from "@/lib/tenant";
+import {
+  FALLBACK_ROLE,
+  SUPPORT_SUB_PREFIX,
+  canAccess,
+  parseRole,
+  type UserRole,
+} from "@/lib/permissions";
 
 export const config = {
   matcher: [
@@ -23,32 +30,66 @@ export const config = {
   ],
 };
 
-// Local desactivado desde /blend-admin: su sesión deja de servir. El middleware
-// corre en Edge y no puede usar Prisma, así que le pregunta a una ruta interna
-// (con AUTH_SECRET como clave) y guarda la respuesta 30 s por instancia — la
-// comanda consulta cada pocos segundos y no hace falta preguntar en cada una.
-// Si la consulta falla, se deja pasar (fail-open): un problema nuestro no debe
-// cortarle el servicio a un local en plena atención.
-const ACTIVE_TTL_MS = 30_000;
-const activeCache = new Map<string, { active: boolean; at: number }>();
+// Estado de la sesión, consultado a la base por una ruta interna (el middleware corre en
+// Edge y no puede usar Prisma; AUTH_SECRET es la clave). Responde tres cosas:
+//  - si el local sigue activo (desde /blend-admin se puede desactivar: su sesión deja de servir),
+//  - si el usuario sigue activo y existe (desactivar o borrar una cuenta corta su sesión abierta),
+//  - qué rol tiene AHORA (el rol no viaja en la cookie: un cambio de rol rige en la próxima
+//    consulta, sin esperar a que la sesión venza).
+// La respuesta se guarda 30 s por instancia: la comanda consulta cada pocos segundos y no hace
+// falta preguntar en cada una. Por eso un cambio tarda hasta 30 s en aplicarse.
+// Si la consulta falla, un problema nuestro no debe cortarle el servicio a un local en plena
+// atención: el local y el usuario se dejan pasar, pero el rol NO se asume gerente — se usa el
+// último conocido o, si no hay, el más restringido que todavía deja operar la comanda.
+const STATE_TTL_MS = 30_000;
 
-async function isTenantActive(tenantId: string, origin: string): Promise<boolean> {
-  const hit = activeCache.get(tenantId);
-  if (hit && Date.now() - hit.at < ACTIVE_TTL_MS) return hit.active;
+interface SessionState {
+  tenantActive: boolean;
+  userActive: boolean;
+  role: UserRole | null;
+}
+
+const stateCache = new Map<string, { state: SessionState; at: number }>();
+
+async function getSessionState(
+  tenantId: string,
+  sub: string,
+  origin: string
+): Promise<SessionState> {
+  // Soporte de Blend entrando a un local: no es un User, entra como gerente.
+  const isSupport = sub.startsWith(SUPPORT_SUB_PREFIX);
+  const key = `${tenantId}|${isSupport ? "support" : sub}`;
+  const hit = stateCache.get(key);
+  if (hit && Date.now() - hit.at < STATE_TTL_MS) return hit.state;
+
   try {
-    const res = await fetch(
-      `${origin}/api/internal/tenant-active?id=${encodeURIComponent(tenantId)}`,
-      {
-        headers: { "x-internal-key": process.env.AUTH_SECRET ?? "" },
-        cache: "no-store",
-      }
-    );
-    if (!res.ok) return true;
-    const { active } = (await res.json()) as { active: boolean };
-    activeCache.set(tenantId, { active, at: Date.now() });
-    return active;
+    const query =
+      `id=${encodeURIComponent(tenantId)}` +
+      (isSupport ? "" : `&username=${encodeURIComponent(sub)}`);
+    const res = await fetch(`${origin}/api/internal/tenant-active?${query}`, {
+      headers: { "x-internal-key": process.env.AUTH_SECRET ?? "" },
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = (await res.json()) as {
+      active: boolean;
+      user?: { active: boolean; role: string } | null;
+    };
+    const state: SessionState = isSupport
+      ? { tenantActive: body.active, userActive: true, role: "MANAGER" }
+      : {
+          tenantActive: body.active,
+          userActive: body.user?.active === true,
+          role: body.user ? parseRole(body.user.role) : null,
+        };
+    stateCache.set(key, { state, at: Date.now() });
+    return state;
   } catch {
-    return true;
+    return {
+      tenantActive: true,
+      userActive: true,
+      role: isSupport ? "MANAGER" : hit?.state.role ?? FALLBACK_ROLE,
+    };
   }
 }
 
@@ -115,10 +156,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (!(await isTenantActive(session.tenantId, request.nextUrl.origin))) {
+  const state = await getSessionState(session.tenantId, session.sub, request.nextUrl.origin);
+
+  if (!state.tenantActive) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { error: "Este local está desactivado. Contactá a Blend." },
+        { error: "Este local está desactivado. Contactá a Blend.", code: "tenant_disabled" },
         { status: 403 }
       );
     }
@@ -127,6 +170,37 @@ export async function middleware(request: NextRequest) {
     const response = NextResponse.redirect(loginUrl);
     response.cookies.delete(SESSION_COOKIE);
     return response;
+  }
+
+  // Cuenta desactivada o borrada: la sesión deja de servir en el acto.
+  if (!state.userActive) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        {
+          error: "Tu usuario fue desactivado. Hablá con el gerente del local.",
+          code: "user_disabled",
+        },
+        { status: 401 }
+      );
+    }
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("disabled", "user");
+    const response = NextResponse.redirect(loginUrl);
+    response.cookies.delete(SESSION_COOKIE);
+    return response;
+  }
+
+  // Control de acceso por rol. Es la barrera real: ocultar botones en la pantalla es solo
+  // presentación. Todo lo que el rol no tenga permitido expresamente se rechaza acá, antes
+  // de que corra la pantalla o la ruta (403 en la API, "Acceso restringido" en las pantallas).
+  if (!canAccess(state.role, request.method, pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "No tenés permiso para hacer esto.", code: "forbidden" },
+        { status: 403 }
+      );
+    }
+    return NextResponse.redirect(new URL("/acceso-restringido", request.url));
   }
 
   // Propaga el tenant de la sesión a la route handler vía un header interno
@@ -140,6 +214,9 @@ export async function middleware(request: NextRequest) {
   // Igual con el usuario: sale de la sesión firmada, nunca de lo que mande el cliente.
   headers.delete(USER_HEADER);
   headers.set(USER_HEADER, encodeURIComponent(session.sub));
+  // Y el rol: sale de la base (arriba), nunca de lo que mande el cliente.
+  headers.delete(ROLE_HEADER);
+  if (state.role) headers.set(ROLE_HEADER, state.role);
   const response = NextResponse.next({ request: { headers } });
 
   // Renovación con el uso: si la sesión se emitió hace más de una hora, se

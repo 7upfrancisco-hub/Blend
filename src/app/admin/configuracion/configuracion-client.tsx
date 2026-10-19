@@ -16,6 +16,7 @@ interface Settings {
   deliveryFee: number;
   prepTimeDeliveryMinutes: number;
   prepTimePickupMinutes: number;
+  dayCutoffMinutes?: number;
   storeOpen: boolean;
   closedTitle: string | null;
   closedMessage: string | null;
@@ -31,6 +32,7 @@ export default function ConfiguracionClient() {
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [prepDelivery, setPrepDelivery] = useState(10);
   const [prepPickup, setPrepPickup] = useState(10);
+  const [dayCutoff, setDayCutoff] = useState(0);
   const [storeOpen, setStoreOpen] = useState(true);
   const [closedTitle, setClosedTitle] = useState("");
   const [closedMessage, setClosedMessage] = useState("");
@@ -54,6 +56,7 @@ export default function ConfiguracionClient() {
         setDeliveryFee(settings.deliveryFee);
         setPrepDelivery(settings.prepTimeDeliveryMinutes ?? 10);
         setPrepPickup(settings.prepTimePickupMinutes ?? 10);
+        setDayCutoff(settings.dayCutoffMinutes ?? 0);
         setStoreOpen(settings.storeOpen);
         setClosedTitle(settings.closedTitle ?? "");
         setClosedMessage(settings.closedMessage ?? "");
@@ -96,6 +99,7 @@ export default function ConfiguracionClient() {
           deliveryFee,
           prepTimeDeliveryMinutes: prepDelivery,
           prepTimePickupMinutes: prepPickup,
+          dayCutoffMinutes: dayCutoff,
           storeOpen,
           closedTitle: closedTitle.trim() || undefined,
           closedMessage: closedMessage.trim() || undefined,
@@ -300,6 +304,17 @@ export default function ConfiguracionClient() {
           </Link>
           .
         </p>
+        <p className="rounded-lg bg-neutral-50 px-4 py-3 text-sm text-neutral-500">
+          Las personas que usan el panel y la comanda (gerentes y cocina) se
+          administran en{" "}
+          <Link
+            href="/admin/configuracion/usuarios"
+            className="font-medium text-brand-700 hover:underline"
+          >
+            Usuarios y roles
+          </Link>
+          .
+        </p>
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium text-neutral-700">
             Costo de envío
@@ -343,6 +358,30 @@ export default function ConfiguracionClient() {
           <span className="text-xs text-neutral-400">
             Se muestra en el checkout y en el seguimiento. También editable desde la
             comanda.
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-medium text-neutral-700">
+            La jornada del local empieza a las
+          </label>
+          <select
+            value={dayCutoff}
+            onChange={(e) => setDayCutoff(Number(e.target.value))}
+            className="w-40 rounded-lg border border-neutral-300 px-3 py-2 focus:border-brand-500 focus:outline-none"
+          >
+            {Array.from({ length: 25 }, (_, i) => i * 30).map((m) => (
+              <option key={m} value={m}>
+                {String(Math.floor(m / 60)).padStart(2, "0")}:{m % 60 === 0 ? "00" : "30"}
+                {m === 0 ? " (medianoche)" : ""}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-neutral-400">
+            Si atendés pasada la medianoche, elegí la hora a la que arranca tu día: un pedido de la 1:30
+            cuenta para la jornada anterior. Define qué es &quot;hoy&quot; en la comanda y en el dashboard
+            (pedidos y facturado de hoy, finalizados de la jornada). Los reportes por día siguen cortando
+            a medianoche. Hora de Argentina.
           </span>
         </div>
 

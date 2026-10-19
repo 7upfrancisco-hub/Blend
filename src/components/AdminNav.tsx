@@ -37,13 +37,24 @@ const CONFIG_LINKS = [
     desc: "Funciones extra que se suman a tu factura",
   },
   {
+    href: "/admin/configuracion/usuarios",
+    label: "Usuarios y roles",
+    desc: "Gerentes y cocina de tu local",
+  },
+  {
+    href: "/admin/auditoria",
+    label: "Auditoría",
+    desc: "Quién hizo cada cosa en el local",
+  },
+  {
     href: "/admin/facturacion",
     label: "Mis facturas",
     desc: "Tu plan de Blend, facturas y pagos",
   },
 ];
 
-export default function AdminNav() {
+// `showConfig` es false para la cocina: Configuración es del gerente.
+export default function AdminNav({ showConfig = true }: { showConfig?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -76,6 +87,7 @@ export default function AdminNav() {
       >
         Dashboard
       </Link>
+      {showConfig && (
       <div className="relative" ref={ref}>
         <button
           type="button"
@@ -110,6 +122,7 @@ export default function AdminNav() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

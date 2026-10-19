@@ -7,9 +7,13 @@ export class ApiError extends Error {}
 // privadas: las públicas (carta, checkout, seguimiento) nunca reciben 401/403.
 let redirectingToLogin = false;
 
-function redirectToLoginIfNeeded(status: number) {
+// `code` lo manda el servidor (middleware.ts) cuando la sesión deja de servir por un motivo
+// puntual. Un 403 SIN código es "no tenés permiso para esto" (roles y permisos): la pantalla
+// muestra el error pero NO se expulsa a nadie al login, porque la sesión sigue siendo válida.
+function redirectToLoginIfNeeded(status: number, code?: string) {
   if (typeof window === "undefined" || redirectingToLogin) return;
   if (status !== 401 && status !== 403) return;
+  if (status === 403 && code !== "tenant_disabled") return;
 
   const path = window.location.pathname;
   const here = encodeURIComponent(path + window.location.search);
@@ -23,7 +27,11 @@ function redirectToLoginIfNeeded(status: number) {
   if (path.startsWith("/admin") || path.startsWith("/comanda") || path.startsWith("/inicio")) {
     redirectingToLogin = true;
     window.location.href =
-      status === 403 ? "/login?disabled=1" : `/login?next=${here}&expired=1`;
+      code === "tenant_disabled"
+        ? "/login?disabled=1"
+        : code === "user_disabled"
+          ? "/login?disabled=user"
+          : `/login?next=${here}&expired=1`;
   }
 }
 
@@ -42,8 +50,8 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    redirectToLoginIfNeeded(res.status);
     const data = await res.json().catch(() => null);
+    redirectToLoginIfNeeded(res.status, data?.code);
     throw new ApiError(data?.error ?? `Error inesperado (${res.status}).`);
   }
 

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { TENANT_HEADER } from "@/lib/tenant";
+import { ROLE_HEADER, TENANT_HEADER } from "@/lib/tenant";
+import { parseRole } from "@/lib/permissions";
 import BlendLogo from "@/components/BlendLogo";
 import LogoutButton from "@/components/LogoutButton";
 
@@ -11,6 +12,10 @@ export const dynamic = "force-dynamic";
 // suele ir directo a la comanda; el dueño, al panel. Protegida por
 // middleware.ts (sesión de tenant), igual que /admin y /comanda.
 export default async function InicioPage() {
+  // El gerente y la cocina eligen entre la comanda y el panel; lo que cada uno ve en el panel
+  // depende de su rol (la cocina tiene su propio dashboard, sin números del negocio).
+  const isManager = parseRole(headers().get(ROLE_HEADER)) === "MANAGER";
+
   const tenantId = headers().get(TENANT_HEADER);
   const settings = tenantId
     ? await prisma.settings.findUnique({
@@ -58,9 +63,13 @@ export default async function InicioPage() {
             <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blend-navy text-xl font-extrabold text-white">
               P
             </span>
-            <h2 className="mt-5 text-xl font-bold text-blend-navy">Panel de administración</h2>
+            <h2 className="mt-5 text-xl font-bold text-blend-navy">
+              {isManager ? "Panel de administración" : "Panel de cocina"}
+            </h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Tu carta, métricas, clientes, promociones, configuración y facturas.
+              {isManager
+                ? "Tu carta, métricas, clientes, promociones, configuración y facturas."
+                : "Lo más vendido, los pedidos del día y los productos agotados o pausados."}
             </p>
             <p className="mt-5 text-sm font-semibold text-blend-navy group-hover:underline">
               Abrir panel →

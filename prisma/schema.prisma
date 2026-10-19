@@ -51,6 +51,8 @@ model Tenant {
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
   announcements     Announcement[]
   supportMessages   SupportMessage[]
+  // Roles y permisos: registro de quién hizo qué (pedidos, usuarios, configuración).
+  auditLogs         AuditLog[]
   // Stock (insumos y sus movimientos).
   stockItems        StockItem[]
   stockMovements    StockMovement[]
@@ -143,9 +145,22 @@ model User {
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId     String
   username     String   @unique
+  // Nombre de la persona (para el encabezado y para saber quién hizo qué). Opcional:
+  // los usuarios anteriores a Roles y permisos no lo tienen y se muestran por su username.
+  name         String?
   passwordHash String
+  // Roles y permisos (etapa 1): MANAGER ve y hace todo (es lo que ya eran todos los
+  // usuarios, por eso es el default); KITCHEN opera la comanda sin ver números del
+  // negocio. Un usuario desactivado no puede entrar y su sesión abierta se corta.
+  role         UserRole @default(MANAGER)
+  active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+enum UserRole {
+  MANAGER
+  KITCHEN
 }
 
 model Category {
@@ -674,6 +689,10 @@ model Settings {
   // checkout y en el seguimiento del pedido. Editable desde /comanda.
   prepTimeDeliveryMinutes Int       @default(10)
   prepTimePickupMinutes   Int       @default(10)
+  // Jornada operativa: minutos después de la medianoche (hora de Argentina) en que empieza el
+  // día del local. 0 = medianoche. Con 300 (05:00), un pedido de la 1:30 cuenta para la jornada
+  // anterior. Afecta lo que significa "hoy" en la comanda y en el dashboard.
+  dayCutoffMinutes        Int       @default(0)
   // Personalización visual de la carta online (etapa 1 hacia multi-tenant:
   // hoy vive en la fila única de Settings; el día que exista un modelo
   // Tenant, estos dos campos se mudan ahí tal cual). themeColor es el color
@@ -1368,4 +1387,30 @@ model OptionRecipeLine {
   @@unique([optionId, itemId])
   @@index([tenantId])
   @@index([itemId])
+}
+
+// Auditoría (roles y permisos, etapa 4): quién hizo qué y cuándo. Solo se escribe (la aplicación
+// no tiene ninguna ruta que modifique o borre filas) y solo la consulta el gerente. `action` es
+// un texto y no un enum a propósito: sumar un tipo de registro no exige tocar la base.
+model AuditLog {
+  id            String    @id @default(cuid())
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId      String
+  // Usuario que hizo el cambio (su login) y su rol en ese momento. Soporte de Blend entra como
+  // "blend-support:…".
+  actorUsername String
+  actorRole     UserRole?
+  action        String
+  // Sobre qué: ORDER, USER o SETTINGS. entityLabel es un texto legible ("Pedido #12") para que
+  // el registro se entienda aunque el pedido o el usuario cambien o se borren después.
+  entityType    String
+  entityId      String?
+  entityLabel   String?
+  before        Json?
+  after         Json?
+  reason        String?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entityType, entityId])
 }

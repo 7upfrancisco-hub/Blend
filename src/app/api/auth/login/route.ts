@@ -59,10 +59,15 @@ export async function POST(request: Request) {
 
   if (!body.username || !body.password) return wrongCredentials();
 
-  const user = await prisma.user.findUnique({
-    where: { username: body.username },
-    include: { tenant: { select: { active: true } } },
-  });
+  // Los usuarios nuevos se guardan en minúsculas ("Ana" y "ana" son la misma cuenta); los
+  // anteriores pueden tener mayúsculas, así que primero se busca tal cual se escribió.
+  const typed = body.username.trim();
+  const include = { tenant: { select: { active: true } } } as const;
+  const user =
+    (await prisma.user.findUnique({ where: { username: body.username }, include })) ??
+    (typed.toLowerCase() !== body.username
+      ? await prisma.user.findUnique({ where: { username: typed.toLowerCase() }, include })
+      : null);
 
   if (!user || !(await bcrypt.compare(body.password, user.passwordHash))) {
     return wrongCredentials();
@@ -73,6 +78,14 @@ export async function POST(request: Request) {
   if (!user.tenant.active) {
     return NextResponse.json(
       { error: "Este local está desactivado. Contactá a Blend." },
+      { status: 403 }
+    );
+  }
+
+  // Cuenta desactivada por el gerente (también después de validar la contraseña, por lo mismo).
+  if (!user.active) {
+    return NextResponse.json(
+      { error: "Tu usuario fue desactivado. Hablá con el gerente del local." },
       { status: 403 }
     );
   }

@@ -21,8 +21,10 @@ import {
   qzPrintRaw,
 } from "@/lib/qz-print";
 import AdminHeader from "@/components/AdminHeader";
+import { useMe } from "@/lib/use-me";
 import NewOrderModal from "./new-order-modal";
 import EditOrderModal from "./edit-order-modal";
+import FinishedModal from "./finished-modal";
 import {
   ORDER_STATUS_LABELS,
   PAYMENT_PROVIDER_LABELS,
@@ -47,8 +49,10 @@ const DELAY_OPTIONS = [0, 10, 15, 20, 30, 45, 60];
 
 type DayMetrics = {
   orders: number;
-  revenue: number;
-  cashPending: number;
+  // Solo las recibe el gerente: para la cocina el servidor no las manda (ver
+  // /api/admin/metrics), así que acá llegan undefined y esas cifras no se dibujan.
+  revenue?: number;
+  cashPending?: number;
   byStatus: Record<OrderStatus, number>;
 };
 
@@ -192,6 +196,7 @@ function Stat({
 }
 
 export default function ComandaClient() {
+  const me = useMe();
   const [orders, setOrders] = useState<OrderDTO[] | null>(null);
   // Vacío hasta que responda /api/admin/settings (fetchStoreStatus, abajo):
   // un valor fijo tipo "Rowlys"/"rowlys" acá se veía brevemente en CUALQUIER
@@ -223,6 +228,7 @@ export default function ComandaClient() {
   >(null);
   const [soundOn, setSoundOn] = useState(false);
   const [newOrderOpen, setNewOrderOpen] = useState(false);
+  const [finishedOpen, setFinishedOpen] = useState(false);
   // Impresión por QZ Tray. La impresora es por-PC (localStorage).
   const [storeContact, setStoreContact] = useState<{
     address: string | null;
@@ -887,12 +893,16 @@ export default function ComandaClient() {
               Hoy
             </span>
             <Stat label="Pedidos" value={metrics.orders} />
-            <Stat label="Facturado" value={formatCurrency(metrics.revenue)} />
-            <Stat
-              label="A cobrar (efvo/transf)"
-              value={formatCurrency(metrics.cashPending)}
-              accent={metrics.cashPending > 0}
-            />
+            {metrics.revenue !== undefined && (
+              <Stat label="Facturado" value={formatCurrency(metrics.revenue)} />
+            )}
+            {metrics.cashPending !== undefined && (
+              <Stat
+                label="A cobrar (efvo/transf)"
+                value={formatCurrency(metrics.cashPending)}
+                accent={metrics.cashPending > 0}
+              />
+            )}
             <span className="text-neutral-400">
               Pend {metrics.byStatus.PENDING} · Conf {metrics.byStatus.CONFIRMED}{" "}
               · Prep {metrics.byStatus.IN_PROGRESS} · Listo{" "}
@@ -900,12 +910,22 @@ export default function ComandaClient() {
               {metrics.byStatus.CANCELLED > 0 &&
                 ` · Canc ${metrics.byStatus.CANCELLED}`}
             </span>
-            <Link
-              href="/admin/metricas"
-              className="text-xs font-medium text-brand-600 hover:underline"
-            >
-              Ver historial →
-            </Link>
+            {me?.role === "KITCHEN" ? (
+              <button
+                type="button"
+                onClick={() => setFinishedOpen(true)}
+                className="text-xs font-medium text-brand-600 hover:underline"
+              >
+                Finalizados de la jornada →
+              </button>
+            ) : (
+              <Link
+                href="/admin/metricas"
+                className="text-xs font-medium text-brand-600 hover:underline"
+              >
+                Ver historial →
+              </Link>
+            )}
           </div>
         </div>
       )}
@@ -952,6 +972,8 @@ export default function ComandaClient() {
           </div>
         </div>
       )}
+
+      {finishedOpen && <FinishedModal onClose={() => setFinishedOpen(false)} />}
 
       {channelsOpen && storeStatus && (
         <div
@@ -1362,6 +1384,7 @@ function OrderCard({
     if (link) window.open(link, "_blank", "noopener,noreferrer");
   }
 
+  const me = useMe();
   const isDelivery = order.orderType === "DELIVERY";
   const activeDrivers = drivers.filter((d) => d.active);
   // Si el repartidor asignado está inactivo, igual hay que mostrarlo en el select.
@@ -1636,11 +1659,17 @@ function OrderCard({
       {isDelivery &&
         (activeDrivers.length === 0 && !order.driver ? (
           <p className="mt-2 text-xs text-neutral-400">
-            Cargá repartidores en{" "}
-            <Link href="/admin/repartidores" className="underline">
-              Admin → Repartidores
-            </Link>
-            .
+            {me?.role === "KITCHEN" ? (
+              "Todavía no hay repartidores cargados: pedíselo al gerente."
+            ) : (
+              <>
+                Cargá repartidores en{" "}
+                <Link href="/admin/repartidores" className="underline">
+                  Admin → Repartidores
+                </Link>
+                .
+              </>
+            )}
           </p>
         ) : (
           <label className="mt-2 flex items-center gap-2 text-xs text-neutral-500">
