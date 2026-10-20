@@ -26,7 +26,8 @@ function computeStatus(coupon: {
 export async function GET(request: Request) {
   const tenantId = requireTenantId(request);
   const coupons = await prisma.coupon.findMany({
-    where: { tenantId },
+    // Los cupones personales de las campañas de Marketing no se listan acá: serían uno por cliente.
+    where: { tenantId, campaignId: null },
     orderBy: { createdAt: "desc" },
     include: { redemptions: { select: { discountAmount: true } } },
   });

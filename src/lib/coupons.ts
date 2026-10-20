@@ -49,6 +49,31 @@ export async function priceCoupon(
     return { ok: false, status: 400, error: "Ese cupón venció." };
   }
 
+  // Cupón de una campaña de Blend Marketing: solo puede usarlo el cliente al que se le emitió, y
+  // deja de valer si la campaña se cancela o se agotó su presupuesto. Los cupones comunes del
+  // local (campaignId null) no pasan por acá y funcionan exactamente igual que siempre.
+  if (coupon.campaignId) {
+    const campaign = await prisma.marketingCampaign.findFirst({
+      where: { id: coupon.campaignId, tenantId },
+      select: { status: true, budgetCap: true },
+    });
+    if (!campaign || campaign.status === "CANCELLED") {
+      return { ok: false, status: 400, error: "Esa promoción ya no está disponible." };
+    }
+    if (coupon.lockedPhone && coupon.lockedPhone !== phoneKey) {
+      return { ok: false, status: 400, error: "Ese cupón es personal y no está disponible para este teléfono." };
+    }
+    if (campaign.budgetCap != null) {
+      const spent = await prisma.couponRedemption.aggregate({
+        where: { coupon: { campaignId: coupon.campaignId, tenantId } },
+        _sum: { discountAmount: true },
+      });
+      if ((spent._sum.discountAmount ?? 0) >= campaign.budgetCap) {
+        return { ok: false, status: 400, error: "Esa promoción se quedó sin presupuesto." };
+      }
+    }
+  }
+
   if (coupon.budgetCap != null) {
     const usedAgg = await prisma.couponRedemption.aggregate({
       where: { couponId: coupon.id },
@@ -65,6 +90,11 @@ export async function priceCoupon(
   });
   if (alreadyUsed) {
     return { ok: false, status: 400, error: "Ya usaste ese cupón antes." };
+  }
+
+  if (coupon.minPurchase != null && itemsTotal < coupon.minPurchase) {
+    const min = Math.round(coupon.minPurchase).toLocaleString("es-AR");
+    return { ok: false, status: 400, error: `Ese cupón necesita una compra mínima de $${min} en productos.` };
   }
 
   const rawDiscount =

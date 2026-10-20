@@ -118,11 +118,11 @@ export default function MarketingClient() {
   );
 }
 
-function Stat({ label, value, note }: { label: string; value: number; note: string }) {
+function Stat({ label, value, note, prefix = "" }: { label: string; value: number; note: string; prefix?: string }) {
   return (
     <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</p>
-      <p className="mt-1 text-3xl font-bold text-navy-900">{value.toLocaleString("es-AR")}</p>
+      <p className="mt-1 text-3xl font-bold text-navy-900">{prefix}{value.toLocaleString("es-AR")}</p>
       <p className="mt-1 text-xs text-neutral-500">{note}</p>
     </div>
   );
@@ -157,6 +157,20 @@ function Summary({
           note="No reciben promociones, aunque antes hayan aceptado."
         />
       </div>
+
+      {data.results.sent > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat label="Mensajes enviados" value={data.results.sent} note="Aceptados por el proveedor. Enviado no es lo mismo que entregado." />
+          <Stat label="Mensajes entregados" value={data.results.delivered} note="Entrega confirmada por el proveedor." />
+          <Stat label="Pedidos atribuidos" value={data.results.orders} note="Pedidos entregados que usaron un cupón de campaña." />
+          <Stat
+            label="Ventas atribuidas"
+            value={data.results.revenue}
+            prefix="$"
+            note={`Con $${data.results.discountGiven.toLocaleString("es-AR")} de descuento. Es venta atribuida, no incremental.`}
+          />
+        </div>
+      )}
 
       <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
         {data.campaigns.total === 0 ? (

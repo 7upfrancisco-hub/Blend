@@ -25,6 +25,7 @@ import {
   type OfferType,
 } from "@/lib/marketing-campaigns-shared";
 import PhonePreview from "./phone-preview";
+import ResultsPanel from "./results-panel";
 import VariableChips from "./variable-chips";
 
 // Asistente de campañas: objetivo, audiencia, oferta, mensaje y revisión final. Guarda siempre
@@ -503,13 +504,25 @@ export default function CampaignWizard({
         </fieldset>
 
         {step === 4 && (
-          <ReviewPanel
-            review={review}
-            loading={reviewing}
-            context={data.context}
-            segmentName={data.segments.find((s) => s.id === form.segmentId)?.name ?? review?.campaign.segmentName ?? null}
-            excludedNames={form.excludeSegmentIds.map((id) => data.segments.find((s) => s.id === id)?.name ?? "(ya no existe)")}
-          />
+          <>
+            {readOnly && form.id && (
+              <div className="mb-5">
+                <ResultsPanel campaignId={form.id} />
+              </div>
+            )}
+            <ReviewPanel
+              review={review}
+              loading={reviewing}
+              context={data.context}
+              live={!readOnly}
+              segmentName={data.segments.find((s) => s.id === form.segmentId)?.name ?? review?.campaign.segmentName ?? null}
+              excludedNames={form.excludeSegmentIds.map((id) => data.segments.find((s) => s.id === id)?.name ?? "(ya no existe)")}
+              onConfirmed={() => {
+                onChanged();
+                onClose();
+              }}
+            />
+          </>
         )}
 
         {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -573,14 +586,20 @@ function ReviewPanel({
   review,
   loading,
   context,
+  live,
   segmentName,
   excludedNames,
+  onConfirmed,
 }: {
   review: CampaignReviewDTO | null;
   loading: boolean;
   context: CampaignsListDTO["context"];
+  // true = es un borrador: se muestran los semáforos y la audiencia con los datos de ahora. Si ya
+  // se confirmó, esos números cambiaron de dueño (son los congelados) y salen en "Resultados".
+  live: boolean;
   segmentName: string | null;
   excludedNames: string[];
+  onConfirmed: () => void;
 }) {
   if (loading || !review) return <p className="text-sm text-neutral-500">Calculando la revisión con tus datos reales...</p>;
 
@@ -592,6 +611,7 @@ function ReviewPanel({
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="flex flex-col gap-5">
+        {live && (
         <section className="rounded-2xl border border-neutral-200 p-4">
           <p className="text-sm font-bold text-navy-900">Estado de la campaña</p>
           <ul className="mt-2 flex flex-col gap-2">
@@ -615,7 +635,9 @@ function ReviewPanel({
             })}
           </ul>
         </section>
+        )}
 
+        {live && (
         <section className="rounded-2xl border border-neutral-200 p-4">
           <p className="text-sm font-bold text-navy-900">A quiénes llegaría</p>
           {!a ? (
@@ -684,12 +706,13 @@ function ReviewPanel({
             </>
           )}
         </section>
+        )}
 
         <section className="rounded-2xl border border-neutral-200 p-4 text-sm text-neutral-700">
           <p className="text-sm font-bold text-navy-900">Resumen</p>
           <ul className="mt-2 space-y-1">
             <li>Objetivo: {GOAL_LABELS[c.goal]}.</li>
-            <li>Canal: {CONSENT_CHANNEL_LABELS[c.channel]} (pendiente de conexión).</li>
+            <li>Canal: {CONSENT_CHANNEL_LABELS[c.channel]}{review.channelConnected ? "." : " (pendiente de conexión)."}</li>
             <li>
               Oferta:{" "}
               {offer
@@ -700,23 +723,11 @@ function ReviewPanel({
             {review.budget.worstCase !== null && (
               <li>Costo máximo en descuentos si todos los destinatarios lo usan: {formatCurrency(review.budget.worstCase)}.</li>
             )}
-            <li>Costo de mensajería: sin definir hasta que haya un canal conectado.</li>
+            <li>Costo de mensajería: sin definir (el proveedor todavía no informa costos).</li>
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <button
-            type="button"
-            disabled
-            className="cursor-not-allowed rounded-lg bg-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-600"
-          >
-            Confirmar y enviar
-          </button>
-          <p className="mt-2 text-sm text-amber-900">{review.sendBlockedReason}</p>
-          <p className="mt-1 text-xs text-amber-800">
-            Mientras tanto la campaña queda guardada como borrador y podés seguir ajustándola.
-          </p>
-        </section>
+        {live && <SendBox review={review} onConfirmed={onConfirmed} />}
       </div>
 
       <PhonePreview
@@ -732,3 +743,59 @@ function ReviewPanel({
 }
 
 export type { Form as WizardForm };
+
+// Confirmar y enviar. Solo se habilita si hay un canal conectado y no queda nada por resolver; si no,
+// el botón queda apagado y dice por qué. Confirmar fija a los destinatarios y NO se puede deshacer
+// (lo ya enviado no vuelve): por eso pide una confirmación explícita.
+function SendBox({ review, onConfirmed }: { review: CampaignReviewDTO; onConfirmed: () => void }) {
+  const [agreed, setAgreed] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const eligible = review.audience?.eligible ?? 0;
+
+  if (!review.canSend) {
+    return (
+      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+        <button type="button" disabled className="cursor-not-allowed rounded-lg bg-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-600">
+          Confirmar y enviar
+        </button>
+        <p className="mt-2 text-sm text-amber-900">{review.sendBlockedReason}</p>
+        <p className="mt-1 text-xs text-amber-800">Mientras tanto la campaña queda guardada como borrador y podés seguir ajustándola.</p>
+      </section>
+    );
+  }
+
+  async function confirm() {
+    setSending(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/marketing/campaigns/${review.campaign.id}/confirm`, { method: "POST" });
+      onConfirmed();
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+      <label className="flex items-start gap-2 text-sm text-emerald-900">
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5" />
+        <span>
+          Entiendo que se va a enviar a {eligible.toLocaleString("es-AR")} clientes que aceptaron recibir promociones, que la
+          lista queda fija y que no se puede deshacer lo que ya salió.
+        </span>
+      </label>
+      <button
+        type="button"
+        onClick={confirm}
+        disabled={!agreed || sending}
+        className="mt-3 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
+      >
+        {sending ? "Confirmando..." : "Confirmar y enviar"}
+      </button>
+      {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+    </section>
+  );
+}

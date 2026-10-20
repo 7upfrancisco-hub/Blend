@@ -66,6 +66,8 @@ model Tenant {
   marketingAuditLogs MarketingAuditLog[]
   marketingTemplates MarketingTemplate[]
   marketingCampaigns MarketingCampaign[]
+  marketingRecipients MarketingCampaignRecipient[]
+  marketingMessages MarketingMessage[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber   Int                 @default(0)
@@ -328,6 +330,7 @@ model Customer {
   loyaltyTransactions LoyaltyTransaction[]
   marketingConsents MarketingConsent[]
   marketingConsentEvents MarketingConsentEvent[]
+  marketingRecipients MarketingCampaignRecipient[]
   // ~ fecha del primer pedido del cliente.
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
@@ -462,12 +465,23 @@ model Coupon {
   active        Boolean            @default(true)
   expiresAt     DateTime?
   redemptions   CouponRedemption[]
+  // Cupón emitido por una campaña de Blend Marketing (null = cupón común del local). Los
+  // cupones de campaña son personales (`lockedPhone`), no aparecen en la lista de Cupones del
+  // panel y dejan de valer si la campaña se cancela.
+  campaign      MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  campaignId    String?
+  // Solo el cliente con este teléfono (normalizado) puede usarlo.
+  lockedPhone   String?
+  // Compra mínima (en productos, ya con descuentos automáticos) para poder usarlo.
+  minPurchase   Float?
+  campaignRecipient MarketingCampaignRecipient?
   tenant        Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId      String?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
   @@unique([tenantId, code])
+  @@index([campaignId])
 }
 
 model CouponRedemption {
@@ -1209,6 +1223,12 @@ model MarketingCampaign {
   // Tope de plata en descuentos para toda la campaña.
   budgetCap       Float?
   cancelReason    String?
+  // Cuándo se congelaron los destinatarios (al confirmar) y cuándo terminó el envío.
+  frozenAt        DateTime?
+  finishedAt      DateTime?
+  recipients      MarketingCampaignRecipient[]
+  messages        MarketingMessage[]
+  coupons         Coupon[]
   createdBy       String?
   updatedBy       String?
   createdAt       DateTime                @default(now())
@@ -1217,6 +1237,72 @@ model MarketingCampaign {
   @@unique([tenantId, name])
   @@index([tenantId, status])
   @@index([segmentId])
+}
+
+enum MarketingMessageStatus {
+  // Esperando su turno o un reintento.
+  QUEUED
+  // El proveedor lo aceptó. NO quiere decir que llegó ni que se leyó.
+  SENT
+  // El proveedor confirmó la entrega.
+  DELIVERED
+  FAILED
+  // No se envió a propósito (baja, presupuesto, campaña cancelada...): ver skipReason.
+  SKIPPED
+}
+
+// Destinatarios de una campaña, congelados al confirmarla: quién entraba, quién quedó afuera y por
+// qué, y la foto del consentimiento en ese momento. Antes de cada envío igual se vuelve a
+// comprobar el consentimiento actual.
+model MarketingCampaignRecipient {
+  id               String                  @id @default(cuid())
+  tenant           Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId         String
+  campaign         MarketingCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId       String
+  customer         Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId       String
+  channel          MarketingChannel
+  eligible         Boolean
+  // Si no es elegible, por qué (mismos motivos que en las audiencias).
+  exclusionReason  String?
+  consentStatus    MarketingConsentStatus?
+  consentSource    MarketingConsentSource?
+  consentChangedAt DateTime?
+  // Cupón personal emitido a este cliente (una sola vez: si el envío se reintenta, es el mismo).
+  coupon           Coupon?                 @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponId         String?                 @unique
+  message          MarketingMessage?
+  createdAt        DateTime                @default(now())
+
+  @@unique([campaignId, customerId])
+  @@index([tenantId, customerId])
+}
+
+// Un mensaje por destinatario (recipientId único: un reintento nunca crea un segundo mensaje).
+model MarketingMessage {
+  id            String                     @id @default(cuid())
+  tenant        Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId      String
+  campaign      MarketingCampaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId    String
+  recipient     MarketingCampaignRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  recipientId   String                     @unique
+  channel       MarketingChannel
+  status        MarketingMessageStatus     @default(QUEUED)
+  providerId    String?
+  errorCode     String?
+  skipReason    String?
+  attempts      Int                        @default(0)
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  deliveredAt   DateTime?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+
+  @@index([campaignId, status])
+  @@index([providerId])
+  @@index([tenantId, sentAt])
 }
 
 // Configuración de facturación de Blend (fila única, id "default").

@@ -99,9 +99,10 @@ check("las plantillas de partida con cupón funcionan con una oferta del 15%", S
 // --- Estados --------------------------------------------------------------------------------------------------------------
 const statuses: CampaignStatus[] = ["DRAFT", "VALIDATING", "SCHEDULED", "SENDING", "FINISHED", "PAUSED", "CANCELLED", "FAILED"];
 check("un borrador se puede cancelar", canTransition("DRAFT", "CANCELLED"));
-check("un borrador NO puede pasar a programada, enviando ni finalizada (no existe el envío)", !canTransition("DRAFT", "SCHEDULED") && !canTransition("DRAFT", "SENDING") && !canTransition("DRAFT", "FINISHED"));
+check("un borrador solo puede ir a programada (al confirmar) o a cancelada, nunca saltar al envío", canTransition("DRAFT", "SCHEDULED") && !canTransition("DRAFT", "SENDING") && !canTransition("DRAFT", "FINISHED") && !canTransition("DRAFT", "PAUSED"));
 check("una cancelada no vuelve a borrador ni a ningún estado", statuses.every((s) => !canTransition("CANCELLED", s)));
-check("ningún otro estado puede cancelarse hoy", statuses.filter((s) => s !== "DRAFT").every((s) => !canTransition(s, "CANCELLED")));
+check("una finalizada o fallida no se cancela ni se reanuda", statuses.every((s) => !canTransition("FINISHED", s) && !canTransition("FAILED", s)));
+check("se puede cancelar lo que todavía no terminó (borrador, programada, enviando, pausada)", (["DRAFT", "SCHEDULED", "SENDING", "PAUSED"] as CampaignStatus[]).every((s) => canTransition(s, "CANCELLED")));
 check("solo el borrador es editable", EDITABLE_STATUSES.length === 1 && EDITABLE_STATUSES[0] === "DRAFT");
 check("ningún canal está conectado, así que no se puede enviar", !isChannelConnected("EMAIL") && !isChannelConnected("WHATSAPP"));
 

@@ -6,6 +6,7 @@ import { CONSENT_CHANNEL_LABELS } from "@/lib/marketing-shared";
 import {
   GOAL_LABELS,
   STATUS_LABELS,
+  canTransition,
   describeOffer,
   type CampaignDTO,
   type CampaignStatus,
@@ -90,6 +91,8 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
           {visible.map((c) => {
             const offer = describeOffer(c);
             const draft = c.status === "DRAFT";
+            // Se puede cancelar lo que todavía no terminó.
+            const cancellable = canTransition(c.status, "CANCELLED");
             return (
               <li key={c.id} className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
@@ -147,8 +150,26 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                         onClick={() => setWizard(formFromCampaign(c))}
                         className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
                       >
-                        {draft ? "Editar y revisar" : "Ver"}
+                        {draft ? "Editar y revisar" : "Ver resultados"}
                       </button>
+                      {(c.status === "SCHEDULED" || c.status === "SENDING") && (
+                        <button
+                          disabled={busy === c.id}
+                          onClick={() => run(c.id, () => apiFetch(`/api/admin/marketing/campaigns/${c.id}/pause`, { method: "POST" }))}
+                          className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                        >
+                          Pausar envío
+                        </button>
+                      )}
+                      {c.status === "PAUSED" && (
+                        <button
+                          disabled={busy === c.id}
+                          onClick={() => run(c.id, () => apiFetch(`/api/admin/marketing/campaigns/${c.id}/resume`, { method: "POST" }))}
+                          className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+                        >
+                          Reanudar envío
+                        </button>
+                      )}
                       <button
                         disabled={busy === c.id}
                         onClick={() => run(c.id, () => apiFetch(`/api/admin/marketing/campaigns/${c.id}/duplicate`, { method: "POST" }))}
@@ -156,7 +177,7 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                       >
                         Duplicar
                       </button>
-                      {draft && (
+                      {cancellable && (
                         <button
                           onClick={() => setCancelling(c.id)}
                           className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"

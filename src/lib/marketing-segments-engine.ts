@@ -150,7 +150,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Por qué este cliente NO puede recibir promociones por el canal; null si puede.
 // Orden: la baja y la falta de consentimiento mandan sobre cualquier otro motivo. Un cliente
 // sin consentimiento válido para el canal jamás es elegible, aunque cumpla el filtro.
-export function exclusionReason(c: CustomerFacts, channel: ConsentChannel): ExclusionReason | null {
+// `recentlyContacted` = clientes que ya recibieron otra campaña dentro de la ventana de frecuencia.
+export function exclusionReason(
+  c: CustomerFacts,
+  channel: ConsentChannel,
+  recentlyContacted?: ReadonlySet<string>
+): ExclusionReason | null {
   const consent = c.consent[channel];
   if (consent === "REVOKED") return "revoked";
   if (consent !== "GRANTED") return "no_consent";
@@ -158,9 +163,12 @@ export function exclusionReason(c: CustomerFacts, channel: ConsentChannel): Excl
     const email = c.email?.trim() ?? "";
     if (!email) return "no_email";
     if (!EMAIL_PATTERN.test(email)) return "invalid_email";
-    return null;
+  } else if (!normalizeArPhone(c.phone)) {
+    return "invalid_phone";
   }
-  return normalizeArPhone(c.phone) ? null : "invalid_phone";
+  // La frecuencia se mira al final: primero importa que se pueda contactar.
+  if (recentlyContacted?.has(c.id)) return "recent_campaign";
+  return null;
 }
 
 export interface ResolvedAudience {
@@ -171,12 +179,16 @@ export interface ResolvedAudience {
 
 // Audiencia final de un canal: quienes cumplen el filtro Y pueden recibir promociones por
 // él, más el motivo de cada exclusión.
-export function resolveAudience(matched: CustomerFacts[], channel: ConsentChannel): ResolvedAudience {
+export function resolveAudience(
+  matched: CustomerFacts[],
+  channel: ConsentChannel,
+  recentlyContacted?: ReadonlySet<string>
+): ResolvedAudience {
   const eligible: CustomerFacts[] = [];
   const excluded: ResolvedAudience["excluded"] = [];
   const reasons: ResolvedAudience["reasons"] = {};
   for (const c of matched) {
-    const reason = exclusionReason(c, channel);
+    const reason = exclusionReason(c, channel, recentlyContacted);
     if (reason === null) {
       eligible.push(c);
     } else {

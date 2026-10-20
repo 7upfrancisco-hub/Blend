@@ -113,13 +113,22 @@ export interface MarketingSummaryDTO {
     emailGranted: number;
     emailRevoked: number;
   };
-  // Campañas por estado (solo existen borradores y canceladas: todavía no hay envío).
+  // Campañas por estado.
   campaigns: {
     total: number;
     drafts: number;
     cancelled: number;
-    // Programadas, enviando, finalizadas, pausadas o fallidas: siempre 0 hasta que haya envío.
+    // Programadas, enviando, pausadas, finalizadas o fallidas: 0 mientras no haya un canal conectado.
     other: number;
+  };
+  // Resultados de todas las campañas. "Enviado" y "entregado" no son lo mismo; las ventas son las
+  // atribuidas por cupón (pedidos entregados), no las incrementales.
+  results: {
+    sent: number;
+    delivered: number;
+    orders: number;
+    revenue: number;
+    discountGiven: number;
   };
   generatedAt: string;
 }

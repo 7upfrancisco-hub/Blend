@@ -187,7 +187,14 @@ export const PRESETS: PresetDef[] = [
 // --- Elegibilidad por canal --------------------------------------------------------------
 
 // Por qué un cliente que cumple los filtros NO puede recibir promociones por un canal.
-export type ExclusionReason = "revoked" | "no_consent" | "no_email" | "invalid_email" | "invalid_phone";
+export type ExclusionReason =
+  | "revoked"
+  | "no_consent"
+  | "no_email"
+  | "invalid_email"
+  | "invalid_phone"
+  // Ya recibió otra campaña hace poco (regla de frecuencia).
+  | "recent_campaign";
 
 export const EXCLUSION_LABELS: Record<ExclusionReason, string> = {
   revoked: "Pidió la baja",
@@ -195,6 +202,7 @@ export const EXCLUSION_LABELS: Record<ExclusionReason, string> = {
   no_email: "No tiene email cargado",
   invalid_email: "Su email no parece válido",
   invalid_phone: "Su teléfono no sirve para WhatsApp",
+  recent_campaign: "Ya recibió otra campaña hace poco",
 };
 
 // --- DTOs ---------------------------------------------------------------------------------

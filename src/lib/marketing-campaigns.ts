@@ -4,7 +4,16 @@ import { prisma } from "@/lib/prisma";
 import { baseUrl } from "@/lib/base-url";
 import { logMarketingAudit } from "@/lib/marketing-audit";
 import { CONSENT_CHANNEL_LABELS } from "@/lib/marketing-shared";
-import { composeAudience, matchSegment, resolveAudience } from "@/lib/marketing-segments-engine";
+import {
+  composeAudience,
+  matchSegment,
+  resolveAudience,
+  type ComposedAudience,
+  type CustomerFacts,
+  type ResolvedAudience,
+} from "@/lib/marketing-segments-engine";
+import { frequencyCutoff } from "@/lib/marketing-policy";
+import { hasProvider } from "@/lib/marketing-provider";
 import { listTemplates } from "@/lib/marketing-templates";
 import { loadFacts, parseStoredFilter, previewRows } from "@/lib/marketing-segments";
 import type { SegmentFilter } from "@/lib/marketing-segments-shared";
@@ -17,7 +26,6 @@ import {
   OFFER_MAX_DAYS,
   SUBJECT_MAX,
   canTransition,
-  isChannelConnected,
   validateContent,
   type CampaignDTO,
   type CampaignReviewDTO,
@@ -27,9 +35,9 @@ import {
 
 // Campañas de Blend Marketing. Solo server. Todo va acotado al `tenantId` de la sesión.
 //
-// Por ahora una campaña se arma y se revisa, pero NO se envía: no hay ningún canal conectado.
-// Los únicos estados alcanzables son BORRADOR (editable) y CANCELADA (con motivo). La audiencia
-// de una campaña es dinámica: se calcula al revisar, no se guarda la lista de clientes.
+// Una campaña se arma y se revisa acá; el envío (confirmar, enviar, pausar, reanudar) vive en
+// marketing-dispatch.ts y solo funciona si hay un proveedor conectado para el canal. La audiencia
+// se calcula con los datos de cada momento hasta que se confirma: ahí se congelan los destinatarios.
 
 // --- Validación de lo que llega del navegador --------------------------------------------------------
 
@@ -122,6 +130,8 @@ function toDTO(r: Row): CampaignDTO {
     offerValidDays: r.offerValidDays,
     budgetCap: r.budgetCap,
     cancelReason: r.cancelReason,
+    frozenAt: r.frozenAt?.toISOString() ?? null,
+    finishedAt: r.finishedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
     updatedBy: r.updatedBy,
@@ -142,7 +152,7 @@ function isNameConflict(err: unknown): boolean {
 
 // --- Listado ------------------------------------------------------------------------------------------------
 
-async function loadContext(tenantId: string) {
+export async function loadContext(tenantId: string) {
   const [tenant, settings] = await Promise.all([
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true, name: true } }),
     prisma.settings.findUnique({ where: { tenantId }, select: { storeName: true } }),
@@ -254,6 +264,12 @@ export async function cancelCampaign(
       data: { status: "CANCELLED", cancelReason: reason, updatedBy: actor },
     });
     if (res.count === 0) return null;
+    // Lo que todavía no salió no sale más. Lo ya enviado no se puede deshacer, pero los cupones de
+    // una campaña cancelada dejan de valer en el checkout.
+    await tx.marketingMessage.updateMany({
+      where: { campaignId, tenantId, status: "QUEUED" },
+      data: { status: "SKIPPED", skipReason: "campaign_cancelled", nextAttemptAt: null },
+    });
     // Motivo y trazabilidad de cada cambio de estado.
     await logMarketingAudit(
       { tenantId, actor, action: "campaign.status", entityType: "campaign", entityId: campaignId, details: { from: before.status, to: "CANCELLED", reason } },
@@ -301,16 +317,65 @@ export async function duplicateCampaign(
   return result;
 }
 
-// --- Revisión final -------------------------------------------------------------------------------------------
+// --- Audiencia de una campaña -------------------------------------------------------------------------------
 
 async function filterOf(tenantId: string, segmentId: string): Promise<SegmentFilter | null> {
   const row = await prisma.marketingSegment.findFirst({ where: { id: segmentId, tenantId } });
   return row ? parseStoredFilter(row.filter) : null;
 }
 
+// Clientes que ya recibieron otra campaña dentro de la ventana de frecuencia. Cuenta solo mensajes
+// que el proveedor aceptó; la campaña indicada no cuenta contra sí misma.
+export async function loadRecentlyContacted(
+  tenantId: string,
+  now: Date,
+  excludeCampaignId: string | null
+): Promise<Set<string>> {
+  const rows = await prisma.marketingMessage.findMany({
+    where: {
+      tenantId,
+      status: { in: ["SENT", "DELIVERED"] },
+      sentAt: { gte: frequencyCutoff(now) },
+      ...(excludeCampaignId ? { campaignId: { not: excludeCampaignId } } : {}),
+    },
+    select: { recipient: { select: { customerId: true } } },
+  });
+  return new Set(rows.map((r) => r.recipient.customerId));
+}
+
+export type ResolvedCampaignAudience =
+  | { ok: true; all: CustomerFacts[]; composed: ComposedAudience; resolved: ResolvedAudience }
+  | { ok: false; error: string };
+
+// Quiénes cumplen la audiencia de la campaña (menos las excluidas) y cuáles de ellos pueden
+// recibirla por su canal ahora mismo. Lo usan la revisión y la confirmación, así que ven lo mismo.
+export async function resolveCampaignAudience(
+  tenantId: string,
+  campaign: Pick<CampaignDTO, "id" | "segmentId" | "excludeSegmentIds" | "channel">,
+  now: Date
+): Promise<ResolvedCampaignAudience> {
+  if (!campaign.segmentId) return { ok: false, error: "Elegí la audiencia a la que querés llegar." };
+  const [include, excludes, all, recent] = await Promise.all([
+    filterOf(tenantId, campaign.segmentId),
+    Promise.all(campaign.excludeSegmentIds.map((sid) => filterOf(tenantId, sid))),
+    loadFacts(tenantId),
+    loadRecentlyContacted(tenantId, now, campaign.id),
+  ]);
+  if (!include) {
+    return { ok: false, error: "Los filtros de la audiencia elegida ya no se pueden leer. Elegí otra o corregila." };
+  }
+  if (excludes.some((f) => f === null)) {
+    return { ok: false, error: "Alguna audiencia excluida ya no existe o no se puede leer. Quitala de las exclusiones." };
+  }
+  const composed = composeAudience(all, include, excludes as SegmentFilter[], now.getTime());
+  return { ok: true, all, composed, resolved: resolveAudience(composed.matched, campaign.channel, recent) };
+}
+
+// --- Revisión final -------------------------------------------------------------------------------------------
+
 // Lo que se ve en la pantalla de confirmación: destinatarios que podrían recibirla, exclusiones
-// con su motivo, semáforos y presupuesto. Todo se calcula con los datos de este momento. Hoy
-// `canSend` es siempre false: el envío no existe todavía.
+// con su motivo, semáforos y presupuesto. Todo se calcula con los datos de este momento.
+// `canSend` es true solo si hay un proveedor conectado para el canal y no queda nada por resolver.
 export async function reviewCampaign(
   tenantId: string,
   campaignId: string,
@@ -325,8 +390,8 @@ export async function reviewCampaign(
   const warn = (area: Issue["area"], message: string) => issues.push({ level: "warning", area, message });
   const info = (area: Issue["area"], message: string) => issues.push({ level: "info", area, message });
 
-  // Canal
-  const channelConnected = isChannelConnected(campaign.channel);
+  // Canal: hay un proveedor registrado o no.
+  const channelConnected = hasProvider(campaign.channel);
   const channelName = CONSENT_CHANNEL_LABELS[campaign.channel];
   if (!channelConnected) {
     error("channel", `${channelName} todavía no está conectado: por ahora la campaña se puede preparar y revisar, pero no enviar.`);
@@ -334,46 +399,35 @@ export async function reviewCampaign(
 
   // Audiencia
   let audience: CampaignReviewDTO["audience"] = null;
-  if (!campaign.segmentId) {
-    error("audience", "Elegí la audiencia a la que querés llegar.");
+  const resolvedAudience = await resolveCampaignAudience(tenantId, campaign, now);
+  if (!resolvedAudience.ok) {
+    error("audience", resolvedAudience.error);
   } else {
-    const [include, excludes, all] = await Promise.all([
-      filterOf(tenantId, campaign.segmentId),
-      Promise.all(campaign.excludeSegmentIds.map((sid) => filterOf(tenantId, sid))),
-      loadFacts(tenantId),
-    ]);
-    if (!include) {
-      error("audience", "Los filtros de la audiencia elegida ya no se pueden leer. Elegí otra o corregila.");
-    } else if (excludes.some((f) => f === null)) {
-      error("audience", "Alguna audiencia excluida ya no existe o no se puede leer. Quitala de las exclusiones.");
-    } else {
-      const composed = composeAudience(all, include, excludes as SegmentFilter[], now.getTime());
-      const resolved = resolveAudience(composed.matched, campaign.channel);
-      audience = {
-        totalCustomers: all.length,
-        matched: composed.matched.length,
-        removedByExclusion: composed.removedByExclusion,
-        eligible: resolved.eligible.length,
-        reasons: resolved.reasons,
-        sample: previewRows(composed.matched, campaign.channel, 20),
-        limit: 20,
-      };
-      if (resolved.eligible.length === 0) {
-        error(
-          "audience",
-          composed.matched.length === 0
-            ? "Ningún cliente cumple los filtros de esta audiencia."
-            : `Ningún cliente de esta audiencia puede recibir promociones por ${channelName.toLowerCase()}: nadie aceptó todavía o los que aceptaron quedaron afuera por otro motivo.`
-        );
-      } else if (resolved.eligible.length < composed.matched.length) {
-        warn(
-          "audience",
-          `${composed.matched.length - resolved.eligible.length} de ${composed.matched.length} clientes de la audiencia quedan afuera (sin consentimiento, baja o contacto inválido).`
-        );
-      }
-      if (composed.removedByExclusion > 0) {
-        info("audience", `${composed.removedByExclusion} clientes se sacaron por estar en las audiencias excluidas.`);
-      }
+    const { all, composed, resolved } = resolvedAudience;
+    audience = {
+      totalCustomers: all.length,
+      matched: composed.matched.length,
+      removedByExclusion: composed.removedByExclusion,
+      eligible: resolved.eligible.length,
+      reasons: resolved.reasons,
+      sample: previewRows(composed.matched, campaign.channel, 20),
+      limit: 20,
+    };
+    if (resolved.eligible.length === 0) {
+      error(
+        "audience",
+        composed.matched.length === 0
+          ? "Ningún cliente cumple los filtros de esta audiencia."
+          : `Ningún cliente de esta audiencia puede recibir promociones por ${channelName.toLowerCase()}: nadie aceptó todavía o los que aceptaron quedaron afuera por otro motivo.`
+      );
+    } else if (resolved.eligible.length < composed.matched.length) {
+      warn(
+        "audience",
+        `${composed.matched.length - resolved.eligible.length} de ${composed.matched.length} clientes de la audiencia quedan afuera (sin consentimiento, baja, contacto inválido o campaña reciente).`
+      );
+    }
+    if (composed.removedByExclusion > 0) {
+      info("audience", `${composed.removedByExclusion} clientes se sacaron por estar en las audiencias excluidas.`);
     }
   }
 
@@ -388,7 +442,7 @@ export async function reviewCampaign(
       if (eligible > couponsCovered) {
         warn(
           "budget",
-          `El presupuesto alcanza para ${couponsCovered} descuentos y la audiencia tiene ${eligible} clientes que pueden recibirla.`
+          `El presupuesto alcanza para ${couponsCovered} descuentos y la audiencia tiene ${eligible} clientes que pueden recibirla. Cuando se agote, los mensajes que falten no se envían.`
         );
       }
     }
@@ -396,7 +450,18 @@ export async function reviewCampaign(
     info("budget", "Con un descuento en porcentaje el costo depende de cada pedido, así que no se puede estimar de antemano.");
   }
 
-  info("schedule", "La programación todavía no está disponible: por ahora las campañas se preparan y se revisan.");
+  info("schedule", "La programación todavía no está disponible: el envío arranca al confirmar.");
+
+  const blocking = issues.find((i) => i.level === "error");
+  const isDraft = campaign.status === "DRAFT";
+  const canSend = channelConnected && isDraft && !blocking && eligible > 0;
+  const sendBlockedReason = canSend
+    ? ""
+    : !isDraft
+      ? "Esta campaña ya no es un borrador."
+      : !channelConnected
+        ? `${channelName} todavía no está conectado, así que no se pueden enviar campañas.`
+        : (blocking?.message ?? "No hay destinatarios para enviar.");
 
   return {
     campaign,
@@ -404,9 +469,7 @@ export async function reviewCampaign(
     budget: { cap: campaign.budgetCap, couponsCovered, worstCase },
     issues,
     channelConnected,
-    canSend: false,
-    sendBlockedReason: channelConnected
-      ? "El envío de campañas todavía no está habilitado."
-      : `${channelName} todavía no está conectado, así que no se pueden enviar campañas.`,
+    canSend,
+    sendBlockedReason,
   };
 }

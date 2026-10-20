@@ -5,8 +5,9 @@ import type { ExclusionReason, PreviewCustomerDTO } from "@/lib/marketing-segmen
 // imports de server: la pantalla lo usa para la vista previa instantánea y el servidor lo usa
 // para validar con exactamente las mismas reglas.
 //
-// Por ahora las campañas solo se arman y se revisan. No hay ningún canal de envío conectado, así
-// que los únicos estados que se pueden alcanzar son BORRADOR y CANCELADA.
+// Los estados posteriores al borrador (programada, enviando, pausada...) solo se alcanzan cuando
+// hay un proveedor de envío conectado. Hoy no hay ninguno, así que en la práctica una campaña
+// puede estar en BORRADOR o CANCELADA (ver marketing-provider.ts).
 
 export type CampaignGoal = "REACTIVATION" | "SECOND_PURCHASE" | "LOYALTY" | "LAUNCH" | "PROMOTION";
 export type CampaignStatus =
@@ -40,15 +41,22 @@ export const STATUS_LABELS: Record<CampaignStatus, string> = {
   FAILED: "Fallida",
 };
 
-// Solo se puede editar un borrador. Las transiciones habilitadas hoy son las únicas que el
-// sistema puede ejecutar de forma segura: el resto (programar, enviar, pausar...) llega con el
-// canal de envío.
+// Solo se puede editar un borrador: al confirmar, destinatarios y mensaje quedan fijos. Para
+// cambiar algo después, se cancela y se duplica.
 export const EDITABLE_STATUSES: CampaignStatus[] = ["DRAFT"];
-const TRANSITIONS: Partial<Record<CampaignStatus, CampaignStatus[]>> = { DRAFT: ["CANCELLED"] };
+const TRANSITIONS: Partial<Record<CampaignStatus, CampaignStatus[]>> = {
+  DRAFT: ["SCHEDULED", "CANCELLED"],
+  SCHEDULED: ["SENDING", "PAUSED", "CANCELLED"],
+  SENDING: ["FINISHED", "FAILED", "PAUSED", "CANCELLED"],
+  PAUSED: ["SENDING", "CANCELLED"],
+};
 
 export function canTransition(from: CampaignStatus, to: CampaignStatus): boolean {
   return TRANSITIONS[from]?.includes(to) ?? false;
 }
+
+// Estados en los que todavía quedan mensajes por enviar (o se pueden retomar).
+export const ACTIVE_STATUSES: CampaignStatus[] = ["SCHEDULED", "SENDING", "PAUSED"];
 
 export const NAME_MAX = 60;
 export const SUBJECT_MAX = 150;
@@ -290,6 +298,8 @@ export interface CampaignDTO extends OfferInput {
   subject: string | null;
   body: string;
   cancelReason: string | null;
+  frozenAt: string | null;
+  finishedAt: string | null;
   createdAt: string;
   updatedAt: string;
   updatedBy: string | null;
@@ -357,3 +367,48 @@ export function validateTemplate(t: { channel: ConsentChannel; subject: string |
   }
   return issues;
 }
+
+// --- Resultados de una campaña -------------------------------------------------------------------------
+
+// Todo sale de datos reales. "Enviado" (el proveedor lo aceptó), "entregado" (el proveedor
+// confirmó la entrega) y "compró" son cosas distintas y se muestran por separado. No se mide
+// apertura ni clic: no hay forma confiable de hacerlo.
+export interface CampaignResultsDTO {
+  campaignId: string;
+  status: CampaignStatus;
+  // true = ya se fijaron los destinatarios (al confirmar).
+  frozen: boolean;
+  recipients: {
+    total: number;
+    eligible: number;
+    excluded: number;
+    reasons: Partial<Record<ExclusionReason, number>>;
+  };
+  messages: {
+    queued: number;
+    // Aceptados por el proveedor, incluidos los ya entregados.
+    sent: number;
+    delivered: number;
+    failed: number;
+    skipped: number;
+    skippedReasons: Record<string, number>;
+  };
+  coupons: { issued: number; redeemed: number };
+  orders: {
+    // Pedidos entregados con un cupón de esta campaña: las conversiones.
+    completed: number;
+    // Pedidos con cupón de la campaña que todavía no se entregaron.
+    inProgress: number;
+  };
+  revenue: {
+    // Lo que pagaron los clientes en los pedidos entregados (ya con el descuento).
+    attributed: number;
+    // Descuento otorgado en esos mismos pedidos.
+    discountGiven: number;
+  };
+  // Cómo se atribuye una venta a la campaña.
+  attribution: string;
+}
+
+export const ATTRIBUTION_NOTE =
+  "Una venta se atribuye a la campaña solo si el pedido usó el cupón personal que recibió el cliente y fue entregado. Es venta atribuida, no venta incremental: algunos clientes habrían comprado igual.";
