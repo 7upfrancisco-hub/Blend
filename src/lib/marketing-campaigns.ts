@@ -130,6 +130,7 @@ function toDTO(r: Row): CampaignDTO {
     offerValidDays: r.offerValidDays,
     budgetCap: r.budgetCap,
     cancelReason: r.cancelReason,
+    scheduledAt: r.scheduledAt?.toISOString() ?? null,
     frozenAt: r.frozenAt?.toISOString() ?? null,
     finishedAt: r.finishedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
@@ -456,7 +457,10 @@ export async function reviewCampaign(
     info("budget", "Con un descuento en porcentaje el costo depende de cada pedido, así que no se puede estimar de antemano.");
   }
 
-  info("schedule", "La programación todavía no está disponible: el envío arranca al confirmar.");
+  info(
+    "schedule",
+    "Al confirmar elegís cuándo sale: ahora, o programado para un día (sale por la mañana, desde las 08:00). Hay un tope diario de envíos en todo Blend: si la campaña no entra en un día, sigue sola al siguiente."
+  );
 
   const blocking = issues.find((i) => i.level === "error");
   const isDraft = campaign.status === "DRAFT";

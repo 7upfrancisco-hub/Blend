@@ -172,7 +172,7 @@ try {
   check("revisión: 2 cumplen la audiencia, 1 puede recibir (Ana) y Beto queda afuera por no aceptar", r.status === 200 && rv.audience.matched === 2 && rv.audience.eligible === 1 && rv.audience.reasons.no_consent === 1, JSON.stringify(rv.audience));
   check("revisión: NO se puede enviar y dice por qué (el canal no está conectado)", rv.canSend === false && rv.channelConnected === false && /en desarrollo \(próximamente\)/.test(rv.sendBlockedReason), rv.sendBlockedReason);
   check("revisión: el canal desconectado es un error en el semáforo", msgs("error").some((m: string) => /en desarrollo \(próximamente\)/.test(m)));
-  check("revisión: avisa que la programación no está disponible", msgs("info").some((m: string) => /programación/.test(m)));
+  check("revisión: explica cuándo sale (ahora o programado) y el tope diario", msgs("info").some((m: string) => /programado/.test(m) && /tope diario/.test(m)));
   check("revisión: avisa que 1 de 2 clientes queda afuera", msgs("warning").some((m: string) => /1 de 2 clientes/.test(m)));
   check("revisión: no expone teléfonos ni emails", !JSON.stringify(rv).match(/@example|54911/));
   check("revisión: presupuesto con descuento fijo (alcanza para 2 cupones; peor caso $2.000)", rv.budget.couponsCovered === 2 && rv.budget.worstCase === 2000, JSON.stringify(rv.budget));

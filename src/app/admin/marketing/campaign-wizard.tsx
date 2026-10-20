@@ -10,10 +10,12 @@ import {
   GOALS,
   GOAL_LABELS,
   MAX_EXCLUDED_SEGMENTS,
+  MAX_SCHEDULE_DAYS_UI,
   NAME_MAX,
   OFFER_MAX_DAYS,
   STARTER_TEMPLATES,
   SUBJECT_MAX,
+  arDateInDays,
   describeOffer,
   validateContent,
   type CampaignDTO,
@@ -752,6 +754,9 @@ function SendBox({ review, onConfirmed }: { review: CampaignReviewDTO; onConfirm
   const [agreed, setAgreed] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Cuándo sale: ya, o programado para un día (por la mañana).
+  const [when, setWhen] = useState<"now" | "day">("now");
+  const [date, setDate] = useState(arDateInDays(1));
   const eligible = review.audience?.eligible ?? 0;
 
   if (!review.canSend) {
@@ -770,7 +775,10 @@ function SendBox({ review, onConfirmed }: { review: CampaignReviewDTO; onConfirm
     setSending(true);
     setError(null);
     try {
-      await apiFetch(`/api/admin/marketing/campaigns/${review.campaign.id}/confirm`, { method: "POST" });
+      await apiFetch(`/api/admin/marketing/campaigns/${review.campaign.id}/confirm`, {
+        method: "POST",
+        body: JSON.stringify(when === "day" ? { date } : {}),
+      });
       onConfirmed();
     } catch (err) {
       setError((err as ApiError).message);
@@ -781,20 +789,46 @@ function SendBox({ review, onConfirmed }: { review: CampaignReviewDTO; onConfirm
 
   return (
     <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+      <fieldset className="mb-3 flex flex-col gap-2 text-sm text-emerald-900">
+        <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-800">¿Cuándo sale?</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="when" checked={when === "now"} onChange={() => setWhen("now")} />
+          Ahora, apenas confirmás
+        </label>
+        <label className="flex flex-wrap items-center gap-2">
+          <input type="radio" name="when" checked={when === "day"} onChange={() => setWhen("day")} />
+          Programar para el día
+          <input
+            type="date"
+            value={date}
+            min={arDateInDays(1)}
+            max={arDateInDays(MAX_SCHEDULE_DAYS_UI)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              setWhen("day");
+            }}
+            className="rounded-lg border border-emerald-300 bg-white px-2 py-1 text-sm"
+          />
+          <span className="text-xs text-emerald-800">(sale por la mañana, desde las 08:00)</span>
+        </label>
+        <p className="text-xs text-emerald-800">
+          Hay un tope diario de envíos en todo Blend: si la campaña no entra en un día, sigue sola al siguiente.
+        </p>
+      </fieldset>
       <label className="flex items-start gap-2 text-sm text-emerald-900">
         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5" />
         <span>
           Entiendo que se va a enviar a {eligible.toLocaleString("es-AR")} clientes que aceptaron recibir promociones, que la
-          lista queda fija y que no se puede deshacer lo que ya salió.
+          lista queda fija y que no se puede deshacer lo que ya salió. Quien se dé de baja antes del envío no lo recibe.
         </span>
       </label>
       <button
         type="button"
         onClick={confirm}
-        disabled={!agreed || sending}
+        disabled={!agreed || sending || (when === "day" && !date)}
         className="mt-3 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
       >
-        {sending ? "Confirmando..." : "Confirmar y enviar"}
+        {sending ? "Confirmando..." : when === "day" ? "Confirmar y programar" : "Confirmar y enviar"}
       </button>
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
     </section>

@@ -8,6 +8,9 @@ import {
   STATUS_LABELS,
   canTransition,
   describeOffer,
+  arDateInDays,
+  describeScheduleDay,
+  MAX_SCHEDULE_DAYS_UI,
   type CampaignDTO,
   type CampaignStatus,
   type CampaignsListDTO,
@@ -33,13 +36,14 @@ interface DispatchProgress {
   failed: number;
   skipped: number;
   retrying: number;
-  stopped: null | "not_active" | "no_provider" | "quiet_hours" | "daily_limit" | "paused" | "cancelled";
+  stopped: null | "not_active" | "no_provider" | "quiet_hours" | "daily_limit" | "paused" | "cancelled" | "scheduled_later";
   finished: boolean;
   remaining: number;
   status: CampaignStatus | undefined;
 }
 
 const STOP_TEXT: Record<string, string> = {
+  scheduled_later: "Todavía no es la fecha programada.",
   quiet_hours: "Ahora es horario de silencio (22:00 a 08:00): no se envía de noche. Retomá desde acá a partir de las 8.",
   daily_limit: "Se alcanzó el tope diario de Blend: 100 mails por día en total, entre todos los locales. Retomá mañana desde acá y sigue donde quedó.",
   paused: "El envío está pausado.",
@@ -57,6 +61,9 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
   const [busy, setBusy] = useState<string | null>(null);
   // Avance del envío por campaña (texto que se muestra debajo de su fila).
   const [sendInfo, setSendInfo] = useState<Record<string, string>>({});
+  // Campaña a la que se le está cambiando la fecha de envío, y la fecha elegida.
+  const [rescheduling, setRescheduling] = useState<string | null>(null);
+  const [newDate, setNewDate] = useState("");
 
   const visible = data.campaigns.filter((c) => showCancelled || c.status !== "CANCELLED");
   const cancelledCount = data.campaigns.filter((c) => c.status === "CANCELLED").length;
@@ -79,12 +86,16 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
   // Envía la campaña de a tandas hasta que no quede nada, o hasta que algo la frene (horario de
   // silencio, tope diario, pausa). Se puede cortar cerrando la pantalla y retomar después: cada
   // mensaje sale una sola vez, no importa cuántas veces se toque.
-  async function sendBatches(id: string) {
+  async function sendBatches(id: string, programmed = false) {
     setBusy(id);
     setError(null);
     let sentHere = 0;
     const say = (text: string) => setSendInfo((prev) => ({ ...prev, [id]: text }));
     try {
+      // Programada para más adelante: "Enviar ahora" primero quita la fecha.
+      if (programmed) {
+        await apiFetch(`/api/admin/marketing/campaigns/${id}/reschedule`, { method: "POST", body: JSON.stringify({ date: null }) });
+      }
       for (let i = 0; i < 400; i++) {
         const r = await apiFetch<DispatchProgress>(`/api/admin/marketing/campaigns/${id}/dispatch`, { method: "POST" });
         sentHere += r.sent;
@@ -172,6 +183,11 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                   {GOAL_LABELS[c.goal]} · {CONSENT_CHANNEL_LABELS[c.channel]} · {audienceText(c)} ·{" "}
                   {offer ? `Oferta ${offer}` : "Sin oferta"}
                 </p>
+                {c.status === "SCHEDULED" && c.scheduledAt && new Date(c.scheduledAt).getTime() > Date.now() && (
+                  <p className="mt-1 text-sm font-semibold text-sky-800">
+                    Programada para el {describeScheduleDay(c.scheduledAt)}, por la mañana.
+                  </p>
+                )}
                 {c.status === "CANCELLED" && c.cancelReason && (
                   <p className="mt-1 text-sm text-neutral-500">Motivo de la cancelación: {c.cancelReason}</p>
                 )}
@@ -181,6 +197,35 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                 </p>
 
                 {sendInfo[c.id] && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">{sendInfo[c.id]}</p>}
+
+                {rescheduling === c.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-sm">
+                    <span className="text-neutral-700">Nueva fecha de envío:</span>
+                    <input
+                      type="date"
+                      value={newDate}
+                      min={arDateInDays(1)}
+                      max={arDateInDays(MAX_SCHEDULE_DAYS_UI)}
+                      onChange={(e) => setNewDate(e.target.value)}
+                      className="rounded-lg border border-neutral-300 px-2 py-1 text-sm"
+                    />
+                    <button
+                      disabled={busy === c.id || !newDate}
+                      onClick={() =>
+                        run(c.id, async () => {
+                          await apiFetch(`/api/admin/marketing/campaigns/${c.id}/reschedule`, { method: "POST", body: JSON.stringify({ date: newDate }) });
+                          setRescheduling(null);
+                        })
+                      }
+                      className="rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      Guardar fecha
+                    </button>
+                    <button onClick={() => setRescheduling(null)} className="text-xs font-semibold text-neutral-500 hover:underline">
+                      Cancelar
+                    </button>
+                  </div>
+                )}
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   {cancelling === c.id ? (
@@ -224,10 +269,22 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                       {(c.status === "SCHEDULED" || c.status === "SENDING") && (
                         <button
                           disabled={busy === c.id}
-                          onClick={() => sendBatches(c.id)}
+                          onClick={() => sendBatches(c.id, c.status === "SCHEDULED" && !!c.scheduledAt && new Date(c.scheduledAt).getTime() > Date.now())}
                           className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                         >
                           {busy === c.id ? "Enviando..." : c.status === "SCHEDULED" ? "Enviar ahora" : "Seguir enviando"}
+                        </button>
+                      )}
+                      {c.status === "SCHEDULED" && (
+                        <button
+                          disabled={busy === c.id}
+                          onClick={() => {
+                            setRescheduling(rescheduling === c.id ? null : c.id);
+                            setNewDate(c.scheduledAt ? new Date(c.scheduledAt).toLocaleDateString("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }) : arDateInDays(1));
+                          }}
+                          className="rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+                        >
+                          Cambiar fecha
                         </button>
                       )}
                       {(c.status === "SCHEDULED" || c.status === "SENDING") && (

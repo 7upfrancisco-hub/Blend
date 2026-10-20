@@ -1,3 +1,9 @@
 {
-  "regions": ["gru1"]
+  "regions": ["gru1"],
+  "crons": [
+    {
+      "path": "/api/cron/marketing",
+      "schedule": "30 11 * * *"
+    }
+  ]
 }

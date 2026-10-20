@@ -298,12 +298,33 @@ export interface CampaignDTO extends OfferInput {
   subject: string | null;
   body: string;
   cancelReason: string | null;
+  // Envío programado (null = sale apenas se confirma).
+  scheduledAt: string | null;
   frozenAt: string | null;
   finishedAt: string | null;
   createdAt: string;
   updatedAt: string;
   updatedBy: string | null;
 }
+
+// Fecha "YYYY-MM-DD" de hoy + N días, en hora de Argentina (para los selectores de fecha de la programación).
+export function arDateInDays(days: number, now: Date = new Date()): string {
+  return new Date(now.getTime() + days * 86_400_000).toLocaleDateString("sv-SE", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+}
+
+// "viernes 25 de octubre" para una fecha programada.
+export function describeScheduleDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+export const MAX_SCHEDULE_DAYS_UI = 90;
 
 export interface CampaignsListDTO {
   // Qué canales tienen un proveedor de envío conectado (hoy solo el email, y solo si el entorno lo tiene).

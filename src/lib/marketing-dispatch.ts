@@ -13,6 +13,7 @@ import {
   BATCH_SIZE,
   DAILY_SEND_LIMIT,
   MAX_ATTEMPTS,
+  MAX_SCHEDULE_DAYS,
   arDayStart,
   isQuietHour,
   retryDelayMs,
@@ -82,12 +83,30 @@ export function resumeCampaign(tenantId: string, actor: string | null, campaignI
 
 // --- Confirmación: congela a los destinatarios ----------------------------------------------------------------
 
+// Valida la fecha de un envío programado: a futuro, hasta MAX_SCHEDULE_DAYS días y en horario de envío.
+function checkSchedule(scheduledAt: Date, now: Date): string | null {
+  if (Number.isNaN(scheduledAt.getTime())) return "La fecha de envío no es válida.";
+  if (scheduledAt.getTime() <= now.getTime()) return "La fecha de envío tiene que ser a futuro.";
+  if (scheduledAt.getTime() > now.getTime() + MAX_SCHEDULE_DAYS * DAY_MS) {
+    return `Solo se puede programar hasta ${MAX_SCHEDULE_DAYS} días adelante.`;
+  }
+  if (isQuietHour(scheduledAt)) return "Elegí un horario entre las 08:00 y las 21:59: de noche no se envía.";
+  return null;
+}
+
 export async function confirmCampaign(
   tenantId: string,
   actor: string | null,
   campaignId: string,
-  now: Date = new Date()
-): Promise<ActionResult<{ recipients: number; eligible: number }>> {
+  now: Date = new Date(),
+  // Envío programado: no sale antes de esa fecha. Sin fecha (o en el pasado inmediato) sale ya.
+  opts: { scheduledAt?: Date | null } = {}
+): Promise<ActionResult<{ recipients: number; eligible: number; scheduledAt: Date | null }>> {
+  const scheduledAt = opts.scheduledAt ?? null;
+  if (scheduledAt) {
+    const bad = checkSchedule(scheduledAt, now);
+    if (bad) return fail(400, bad);
+  }
   const row = await prisma.marketingCampaign.findFirst({ where: { id: campaignId, tenantId } });
   if (!row) return fail(404, "La campaña no existe.");
   if (!canTransition(row.status, "SCHEDULED")) return fail(409, "Solo se puede confirmar una campaña en borrador.");
@@ -132,7 +151,7 @@ export async function confirmCampaign(
         // Solo si sigue en borrador: dos confirmaciones a la vez no congelan dos veces.
         const res = await tx.marketingCampaign.updateMany({
           where: { id: campaignId, tenantId, status: "DRAFT" },
-          data: { status: "SCHEDULED", frozenAt: now, updatedBy: actor },
+          data: { status: "SCHEDULED", frozenAt: now, scheduledAt, updatedBy: actor },
         });
         if (res.count === 0) throw new ConflictError();
         for (let i = 0; i < data.length; i += 1000) {
@@ -141,7 +160,13 @@ export async function confirmCampaign(
         await logMarketingAudit(
           {
             tenantId, actor, action: "campaign.status", entityType: "campaign", entityId: campaignId,
-            details: { from: "DRAFT", to: "SCHEDULED", recipients: data.length, eligible: resolved.eligible.length },
+            details: {
+              from: "DRAFT",
+              to: "SCHEDULED",
+              recipients: data.length,
+              eligible: resolved.eligible.length,
+              scheduledAt: scheduledAt?.toISOString() ?? null,
+            },
           },
           tx
         );
@@ -152,7 +177,36 @@ export async function confirmCampaign(
     if (err instanceof ConflictError) return fail(409, "La campaña ya no está en borrador.");
     throw err;
   }
-  return { ok: true, data: { recipients: data.length, eligible: resolved.eligible.length } };
+  return { ok: true, data: { recipients: data.length, eligible: resolved.eligible.length, scheduledAt } };
+}
+
+// Cambia la fecha de una campaña confirmada que todavía no empezó a enviarse. null = que salga ya.
+export async function rescheduleCampaign(
+  tenantId: string,
+  actor: string | null,
+  campaignId: string,
+  scheduledAt: Date | null,
+  now: Date = new Date()
+): Promise<ActionResult<{ scheduledAt: Date | null }>> {
+  if (scheduledAt) {
+    const bad = checkSchedule(scheduledAt, now);
+    if (bad) return fail(400, bad);
+  }
+  const before = await prisma.marketingCampaign.findFirst({ where: { id: campaignId, tenantId } });
+  if (!before) return fail(404, "La campaña no existe.");
+  if (before.status !== "SCHEDULED") {
+    return fail(409, "Solo se puede cambiar la fecha de una campaña programada que todavía no empezó a enviarse.");
+  }
+  const res = await prisma.marketingCampaign.updateMany({
+    where: { id: campaignId, tenantId, status: "SCHEDULED" },
+    data: { scheduledAt, updatedBy: actor },
+  });
+  if (res.count === 0) return fail(409, "La campaña cambió de estado mientras la tocabas. Actualizá la pantalla.");
+  await logMarketingAudit({
+    tenantId, actor, action: "campaign.reschedule", entityType: "campaign", entityId: campaignId,
+    details: { from: before.scheduledAt?.toISOString() ?? null, to: scheduledAt?.toISOString() ?? null },
+  });
+  return { ok: true, data: { scheduledAt } };
 }
 
 // --- Envío ----------------------------------------------------------------------------------------------------------
@@ -172,7 +226,7 @@ export interface DispatchResult {
   // Mensajes que fallaron pero se van a reintentar.
   retrying: number;
   // Por qué se cortó la corrida; null = terminó su tanda (puede quedar trabajo para la próxima).
-  stopped: null | "not_active" | "no_provider" | "quiet_hours" | "daily_limit" | "paused" | "cancelled";
+  stopped: null | "not_active" | "no_provider" | "quiet_hours" | "daily_limit" | "paused" | "cancelled" | "scheduled_later";
   // La campaña quedó terminada en esta corrida.
   finished: boolean;
 }
@@ -202,6 +256,10 @@ export async function runDispatch(
   const campaign = await prisma.marketingCampaign.findFirst({ where: { id: campaignId, tenantId } });
   if (!campaign || (campaign.status !== "SCHEDULED" && campaign.status !== "SENDING")) {
     return { ...result, stopped: "not_active" };
+  }
+  // Programada para más adelante: no sale antes de su fecha.
+  if (campaign.scheduledAt && campaign.scheduledAt.getTime() > now.getTime()) {
+    return { ...result, stopped: "scheduled_later" };
   }
   const provider = getProvider(campaign.channel);
   if (!provider) return { ...result, stopped: "no_provider" };
@@ -536,4 +594,64 @@ export async function applyProviderEvent(input: {
     data: { status: "FAILED", errorCode: input.errorCode ?? "bounced" },
   });
   return { matched: true, changed: res.count > 0 };
+}
+
+// --- Corrida automática ---------------------------------------------------------------------------------------------
+
+export interface DueRunResult {
+  // Campañas que se procesaron en esta corrida.
+  campaigns: number;
+  sent: number;
+  // Por qué se cortó toda la corrida (el horario y el tope diario valen para todo Blend).
+  stopped: null | "quiet_hours" | "daily_limit" | "time_budget";
+}
+
+// Lo que hace la tarea programada: envía las campañas confirmadas que ya les toca (sin fecha, o con
+// fecha cumplida) y retoma las que se cortaron por el horario o por el tope diario. Va en el orden en
+// que se confirmaron (las primeras tienen prioridad, sin preferencias entre locales) y se corta toda
+// la corrida cuando se llega al tope diario o se acaba el tiempo. Pausadas, canceladas y terminadas
+// no se tocan.
+export async function processDueCampaigns(
+  opts: {
+    now?: Date;
+    budgetMs?: number;
+    ignoreQuietHours?: boolean;
+    // Para pruebas: limita la corrida a estos locales.
+    tenantIds?: string[];
+    dailyLimit?: number;
+  } = {}
+): Promise<DueRunResult> {
+  const now = opts.now ?? new Date();
+  const out: DueRunResult = { campaigns: 0, sent: 0, stopped: null };
+  if (!opts.ignoreQuietHours && isQuietHour(now)) return { ...out, stopped: "quiet_hours" };
+
+  const started = Date.now();
+  const budgetMs = opts.budgetMs ?? 50_000;
+
+  const due = await prisma.marketingCampaign.findMany({
+    where: {
+      ...(opts.tenantIds ? { tenantId: { in: opts.tenantIds } } : {}),
+      status: { in: ["SCHEDULED", "SENDING"] },
+      OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }],
+    },
+    select: { id: true, tenantId: true },
+    orderBy: [{ frozenAt: "asc" }, { id: "asc" }],
+  });
+
+  for (const c of due) {
+    out.campaigns++;
+    // Tandas hasta que esta campaña termine, se frene o se acabe el tiempo.
+    for (let i = 0; i < 200; i++) {
+      if (Date.now() - started > budgetMs) return { ...out, stopped: "time_budget" };
+      const r = await runDispatch(c.tenantId, c.id, { now, ignoreQuietHours: opts.ignoreQuietHours, dailyLimit: opts.dailyLimit });
+      out.sent += r.sent;
+      if (r.stopped === "daily_limit") return { ...out, stopped: "daily_limit" };
+      if (r.stopped === "quiet_hours") return { ...out, stopped: "quiet_hours" };
+      // Frenada por otra causa (pausa, canal sin conectar, todavía no es su fecha): sigue con la siguiente.
+      if (r.stopped !== null || r.finished) break;
+      // Esta tanda no movió nada: lo que queda espera su turno de reintento.
+      if (r.sent + r.failed + r.skipped === 0) break;
+    }
+  }
+  return out;
 }
