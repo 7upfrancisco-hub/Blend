@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { ROLE_LABELS, type UserRole } from "@/lib/permissions";
 import type { UserListItem } from "@/lib/users";
@@ -86,10 +85,7 @@ export default function UsuariosClient() {
 
   return (
     <div>
-      <Link href="/admin/configuracion" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Configuración
-      </Link>
-      <h2 className="mb-2 mt-3 text-2xl font-bold text-navy-900">Usuarios y roles</h2>
+      <h2 className="mb-2 text-2xl font-bold text-navy-900">Usuarios y roles</h2>
       <p className="mb-6 max-w-2xl text-sm text-neutral-500">
         Cada persona entra con su propio usuario, así queda claro quién hizo cada cosa. No compartas tu
         contraseña: creale un usuario.

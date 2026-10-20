@@ -42,7 +42,7 @@ export default function FacturacionClient() {
 
   return (
     <div>
-      <h2 className="mb-1 text-2xl font-bold text-navy-900">Mis facturas</h2>
+      <h2 className="mb-1 text-2xl font-bold text-navy-900">Mi plan y facturas</h2>
       <p className="mb-6 text-sm text-neutral-500">
         Lo que Blend te cobra por el servicio: un abono mensual según el plan que
         te corresponde por la cantidad de pedidos del mes.
