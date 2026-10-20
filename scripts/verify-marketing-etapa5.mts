@@ -149,7 +149,7 @@ try {
   // ===== 1. Sin proveedor no se puede confirmar ni enviar ===============================================================
   const c1 = await mk("C1 reactivación");
   let r = await call(confirmRoute as Handler, a.id, c1);
-  check("sin proveedor: confirmar responde 409 con el motivo", r.status === 409 && /todavía no está conectado/.test(r.body.error), r.body?.error);
+  check("sin proveedor: confirmar responde 409 con el motivo", r.status === 409 && /en desarrollo \(próximamente\)/.test(r.body.error), r.body?.error);
   check("sin proveedor: la campaña sigue en borrador y no se congeló nada", (await status(c1)) === "DRAFT" && (await prisma.marketingCampaignRecipient.count({ where: { campaignId: c1 } })) === 0);
   let review = await reviewCampaign(a.id, c1, NOW);
   check("sin proveedor: la revisión dice que no se puede enviar", review?.canSend === false && review.channelConnected === false);

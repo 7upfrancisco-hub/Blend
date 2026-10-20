@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { baseUrl } from "@/lib/base-url";
 import { logMarketingAudit } from "@/lib/marketing-audit";
-import { CONSENT_CHANNEL_LABELS } from "@/lib/marketing-shared";
+import { CONSENT_CHANNEL_LABELS, channelUnavailableText } from "@/lib/marketing-shared";
 import {
   composeAudience,
   matchSegment,
@@ -400,7 +400,7 @@ export async function reviewCampaign(
   const channelConnected = hasProvider(campaign.channel);
   const channelName = CONSENT_CHANNEL_LABELS[campaign.channel];
   if (!channelConnected) {
-    error("channel", `${channelName} todavía no está conectado: por ahora la campaña se puede preparar y revisar, pero no enviar.`);
+    error("channel", `${channelUnavailableText(campaign.channel)}: por ahora la campaña se puede preparar y revisar, pero no enviar.`);
   }
 
   // Audiencia
@@ -466,7 +466,7 @@ export async function reviewCampaign(
     : !isDraft
       ? "Esta campaña ya no es un borrador."
       : !channelConnected
-        ? `${channelName} todavía no está conectado, así que no se pueden enviar campañas.`
+        ? `${channelUnavailableText(campaign.channel)}, así que todavía no se pueden enviar campañas.`
         : (blocking?.message ?? "No hay destinatarios para enviar.");
 
   return {

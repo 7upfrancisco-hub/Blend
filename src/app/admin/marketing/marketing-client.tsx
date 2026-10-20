@@ -196,10 +196,10 @@ function Summary({
       </div>
 
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
-        <p className="text-sm font-semibold text-amber-900">Ningún canal de envío está conectado</p>
+        <p className="text-sm font-semibold text-amber-900">Envío de mensajes: próximamente</p>
         <p className="mt-1 text-sm text-amber-800">
-          Hasta que conectemos un canal y cada cliente acepte recibir promociones, Blend no envía mensajes
-          comerciales.
+          El envío de mails está en desarrollo. Hasta que se habilite, y cada cliente acepte recibir promociones,
+          Blend no envía mensajes comerciales.
         </p>
         <button
           onClick={onChannels}
@@ -226,6 +226,10 @@ function Channels() {
             {c.status === "available" ? (
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                 Disponible
+              </span>
+            ) : c.comingSoon ? (
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700">
+                Próximamente
               </span>
             ) : (
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-neutral-600">

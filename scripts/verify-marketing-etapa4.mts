@@ -170,8 +170,8 @@ try {
   const rv = r.body;
   const msgs = (level: string) => rv.issues.filter((i: any) => i.level === level).map((i: any) => i.message);
   check("revisión: 2 cumplen la audiencia, 1 puede recibir (Ana) y Beto queda afuera por no aceptar", r.status === 200 && rv.audience.matched === 2 && rv.audience.eligible === 1 && rv.audience.reasons.no_consent === 1, JSON.stringify(rv.audience));
-  check("revisión: NO se puede enviar y dice por qué (el canal no está conectado)", rv.canSend === false && rv.channelConnected === false && /Email todavía no está conectado/.test(rv.sendBlockedReason), rv.sendBlockedReason);
-  check("revisión: el canal desconectado es un error en el semáforo", msgs("error").some((m: string) => /Email todavía no está conectado/.test(m)));
+  check("revisión: NO se puede enviar y dice por qué (el canal no está conectado)", rv.canSend === false && rv.channelConnected === false && /en desarrollo \(próximamente\)/.test(rv.sendBlockedReason), rv.sendBlockedReason);
+  check("revisión: el canal desconectado es un error en el semáforo", msgs("error").some((m: string) => /en desarrollo \(próximamente\)/.test(m)));
   check("revisión: avisa que la programación no está disponible", msgs("info").some((m: string) => /programación/.test(m)));
   check("revisión: avisa que 1 de 2 clientes queda afuera", msgs("warning").some((m: string) => /1 de 2 clientes/.test(m)));
   check("revisión: no expone teléfonos ni emails", !JSON.stringify(rv).match(/@example|54911/));

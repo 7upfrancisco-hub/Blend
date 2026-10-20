@@ -450,7 +450,7 @@ export default function CampaignWizard({
                 <label className="block text-xs font-semibold text-neutral-600">
                   Canal
                   <select value={form.channel} onChange={(e) => set({ channel: e.target.value as ConsentChannel })} className={inputClass + " mt-1 font-normal"}>
-                    <option value="EMAIL">Email{data.channels.EMAIL ? "" : " (pendiente de conexión)"}</option>
+                    <option value="EMAIL">Email{data.channels.EMAIL ? "" : " (próximamente)"}</option>
                     <option value="WHATSAPP">WhatsApp{data.channels.WHATSAPP ? "" : " (pendiente de conexión)"}</option>
                   </select>
                 </label>
@@ -713,7 +713,7 @@ function ReviewPanel({
           <p className="text-sm font-bold text-navy-900">Resumen</p>
           <ul className="mt-2 space-y-1">
             <li>Objetivo: {GOAL_LABELS[c.goal]}.</li>
-            <li>Canal: {CONSENT_CHANNEL_LABELS[c.channel]}{review.channelConnected ? "." : " (pendiente de conexión)."}</li>
+            <li>Canal: {CONSENT_CHANNEL_LABELS[c.channel]}{review.channelConnected ? "." : c.channel === "EMAIL" ? " (próximamente)." : " (pendiente de conexión)."}</li>
             <li>
               Oferta:{" "}
               {offer

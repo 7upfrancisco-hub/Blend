@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logMarketingAudit } from "@/lib/marketing-audit";
-import { CONSENT_CHANNEL_LABELS } from "@/lib/marketing-shared";
+import { channelUnavailableText } from "@/lib/marketing-shared";
 import { exclusionReason, type CustomerFacts } from "@/lib/marketing-segments-engine";
 import { getProvider } from "@/lib/marketing-provider";
 import { unsubscribePostUrl, unsubscribeUrl } from "@/lib/marketing-unsubscribe";
@@ -92,7 +92,7 @@ export async function confirmCampaign(
   if (!row) return fail(404, "La campaña no existe.");
   if (!canTransition(row.status, "SCHEDULED")) return fail(409, "Solo se puede confirmar una campaña en borrador.");
   if (!getProvider(row.channel)) {
-    return fail(409, `${CONSENT_CHANNEL_LABELS[row.channel]} todavía no está conectado, así que no se pueden enviar campañas.`);
+    return fail(409, `${channelUnavailableText(row.channel)}, así que todavía no se pueden enviar campañas.`);
   }
 
   // Misma revisión que ve el local: si hay algo por resolver, no se confirma.

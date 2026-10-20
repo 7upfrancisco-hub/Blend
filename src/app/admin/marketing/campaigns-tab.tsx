@@ -127,8 +127,8 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
         </div>
       ) : (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <strong>Todavía no se pueden enviar campañas:</strong> ningún canal está conectado. Por ahora las campañas se
-          arman y se revisan, y quedan guardadas como borrador.
+          <strong>Próximamente: el envío de campañas está en desarrollo.</strong> Por ahora las campañas se arman y se
+          revisan, y quedan guardadas como borrador hasta que se habilite el envío de mails.
         </div>
       )}
 

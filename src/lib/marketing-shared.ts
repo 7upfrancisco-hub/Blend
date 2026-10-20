@@ -19,6 +19,8 @@ export interface ChannelInfo {
   key: "carta" | "email" | "whatsapp" | "push";
   name: string;
   status: ChannelStatus;
+  // Canal que está en desarrollo y se va a habilitar: se muestra como "Próximamente".
+  comingSoon?: boolean;
   detail: string;
 }
 
@@ -34,8 +36,9 @@ export const CHANNELS: ChannelInfo[] = [
     key: "email",
     name: "Email",
     status: "pending",
+    comingSoon: true,
     detail:
-      "Pendiente de conexión: hace falta un dominio propio verificado en el proveedor de mail. El consentimiento de cada cliente ya se registra.",
+      "Próximamente: el envío de mails está en desarrollo. Mientras tanto ya podés armar audiencias y campañas, y el consentimiento de cada cliente se va registrando.",
   },
   {
     key: "whatsapp",
@@ -52,6 +55,14 @@ export const CHANNELS: ChannelInfo[] = [
       "Pendiente: hoy el cliente solo se suscribe para seguir un pedido puntual, no para recibir promociones.",
   },
 ];
+
+// Por qué una campaña por este canal todavía no se puede enviar. El email está en desarrollo (se
+// habilita cuando Blend lo conecte); WhatsApp no tiene integración.
+export function channelUnavailableText(channel: "EMAIL" | "WHATSAPP"): string {
+  return channel === "EMAIL"
+    ? "El envío de mails está en desarrollo (próximamente)"
+    : "WhatsApp todavía no está conectado";
+}
 
 // --- Consentimiento ------------------------------------------------------------
 
