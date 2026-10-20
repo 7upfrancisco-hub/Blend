@@ -59,7 +59,7 @@ export const CHANNELS: ChannelInfo[] = [
 // MarketingChannel de la base).
 export type ConsentChannel = "EMAIL" | "WHATSAPP";
 export type ConsentStatus = "GRANTED" | "REVOKED";
-export type ConsentSource = "CHECKOUT" | "MANUAL";
+export type ConsentSource = "CHECKOUT" | "MANUAL" | "UNSUBSCRIBE" | "COMPLAINT";
 
 export const CONSENT_CHANNELS: ConsentChannel[] = ["EMAIL", "WHATSAPP"];
 
@@ -71,6 +71,8 @@ export const CONSENT_CHANNEL_LABELS: Record<ConsentChannel, string> = {
 export const CONSENT_SOURCE_LABELS: Record<ConsentSource, string> = {
   CHECKOUT: "Casilla al hacer un pedido",
   MANUAL: "Registrado por el local",
+  UNSUBSCRIBE: "Pidió la baja desde el mail",
+  COMPLAINT: "Marcó un mail como spam",
 };
 
 // Versión del texto de la casilla de la carta: queda anotada como prueba de qué leyó el

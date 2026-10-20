@@ -9,6 +9,7 @@ import {
   pauseCampaign,
   resumeCampaign,
   runDispatch,
+  countSentToday,
 } from "../src/lib/marketing-dispatch";
 import { getCampaignResults } from "../src/lib/marketing-results";
 import { getMarketingSummary } from "../src/lib/marketing";
@@ -396,8 +397,9 @@ try {
   const q = await runDispatch(a.id, c7, { now: night });
   check("de noche (23:00 en Argentina) no se envía y la campaña sigue programada", q.stopped === "quiet_hours" && q.sent === 0 && provider.calls.length === 0 && (await status(c7)) === "SCHEDULED", JSON.stringify(q));
   const noon = new Date(Date.UTC(t7.getUTCFullYear(), t7.getUTCMonth(), t7.getUTCDate(), 15, 0)); // 12:00 en Argentina
-  const lim = await runDispatch(a.id, c7, { now: noon, dailyLimit: 1 });
-  check("tope diario de 1: sale 1 y se corta", lim.sent === 1 && lim.stopped === "daily_limit" && provider.calls.length === 1, JSON.stringify(lim));
+  // El tope es de todo Blend: se fija en "lo que ya salió ese día + 1".
+  const lim = await runDispatch(a.id, c7, { now: noon, dailyLimit: (await countSentToday(noon)) + 1 });
+  check("tope diario (1 más de lo ya enviado): sale 1 y se corta", lim.sent === 1 && lim.stopped === "daily_limit" && provider.calls.length === 1, JSON.stringify(lim));
   const nextDay = new Date(noon.getTime() + DAY);
   const rest = await runDispatch(a.id, c7, { now: nextDay });
   check("al día siguiente salen los que faltaban, sin repetir", rest.sent === 2 && rest.finished && provider.calls.length === 3 && new Set(provider.calls.map((c) => c.to.email)).size === 3, JSON.stringify(rest));

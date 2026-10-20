@@ -12,8 +12,11 @@ export const FREQUENCY_COOLDOWN_DAYS = 7;
 export const QUIET_FROM_HOUR = 22;
 export const QUIET_TO_HOUR = 8;
 
-// Tope de mensajes enviados por día y por comercio.
-export const DAILY_SEND_LIMIT = 500;
+// Tope de mensajes enviados por día en TODO Blend (suma de todos los locales), para no saturar el
+// servidor ni el plan del proveedor de envío. Es un tope global, no por local: salen los primeros
+// 100 mails del día en el orden en que se piden, sin preferencias entre locales ni entre clientes;
+// lo que queda se retoma al día siguiente (el día se cuenta en hora de Argentina).
+export const DAILY_SEND_LIMIT = 100;
 
 // Mensajes que procesa una corrida del envío.
 export const BATCH_SIZE = 50;

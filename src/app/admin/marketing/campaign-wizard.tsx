@@ -437,8 +437,9 @@ export default function CampaignWizard({
               )}
               <IssueList issues={issues.filter((i) => i.area === "offer" || i.area === "budget")} />
               <p className="rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
-                Por ahora la oferta solo se define y se ve en la vista previa. Cuando haya un canal conectado, cada cliente
-                va a recibir su propio código de descuento de un solo uso.
+                {data.channels.EMAIL
+                  ? "Cada cliente recibe en su mail su propio código de descuento, de un solo uso y válido solo para su teléfono."
+                  : "Por ahora la oferta solo se define y se ve en la vista previa. Cuando haya un canal conectado, cada cliente va a recibir su propio código de descuento de un solo uso."}
               </p>
             </div>
           )}
@@ -449,8 +450,8 @@ export default function CampaignWizard({
                 <label className="block text-xs font-semibold text-neutral-600">
                   Canal
                   <select value={form.channel} onChange={(e) => set({ channel: e.target.value as ConsentChannel })} className={inputClass + " mt-1 font-normal"}>
-                    <option value="EMAIL">Email (pendiente de conexión)</option>
-                    <option value="WHATSAPP">WhatsApp (pendiente de conexión)</option>
+                    <option value="EMAIL">Email{data.channels.EMAIL ? "" : " (pendiente de conexión)"}</option>
+                    <option value="WHATSAPP">WhatsApp{data.channels.WHATSAPP ? "" : " (pendiente de conexión)"}</option>
                   </select>
                 </label>
                 <label className="block text-xs font-semibold text-neutral-600">

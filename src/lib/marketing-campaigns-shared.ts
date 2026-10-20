@@ -306,6 +306,8 @@ export interface CampaignDTO extends OfferInput {
 }
 
 export interface CampaignsListDTO {
+  // Qué canales tienen un proveedor de envío conectado (hoy solo el email, y solo si el entorno lo tiene).
+  channels: { EMAIL: boolean; WHATSAPP: boolean };
   context: PreviewContext;
   campaigns: CampaignDTO[];
   templates: TemplateDTO[];

@@ -27,6 +27,27 @@ const STATUS_STYLE: Record<CampaignStatus, string> = {
   FAILED: "bg-red-100 text-red-700",
 };
 
+// Respuesta de una tanda de envío.
+interface DispatchProgress {
+  sent: number;
+  failed: number;
+  skipped: number;
+  retrying: number;
+  stopped: null | "not_active" | "no_provider" | "quiet_hours" | "daily_limit" | "paused" | "cancelled";
+  finished: boolean;
+  remaining: number;
+  status: CampaignStatus | undefined;
+}
+
+const STOP_TEXT: Record<string, string> = {
+  quiet_hours: "Ahora es horario de silencio (22:00 a 08:00): no se envía de noche. Retomá desde acá a partir de las 8.",
+  daily_limit: "Se alcanzó el tope diario de Blend: 100 mails por día en total, entre todos los locales. Retomá mañana desde acá y sigue donde quedó.",
+  paused: "El envío está pausado.",
+  cancelled: "La campaña se canceló.",
+  no_provider: "El canal ya no está conectado.",
+  not_active: "La campaña no está enviándose.",
+};
+
 export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO; reload: () => void }) {
   const [wizard, setWizard] = useState<WizardForm | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -34,6 +55,8 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
   const [showCancelled, setShowCancelled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Avance del envío por campaña (texto que se muestra debajo de su fila).
+  const [sendInfo, setSendInfo] = useState<Record<string, string>>({});
 
   const visible = data.campaigns.filter((c) => showCancelled || c.status !== "CANCELLED");
   const cancelledCount = data.campaigns.filter((c) => c.status === "CANCELLED").length;
@@ -53,6 +76,42 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
     }
   }
 
+  // Envía la campaña de a tandas hasta que no quede nada, o hasta que algo la frene (horario de
+  // silencio, tope diario, pausa). Se puede cortar cerrando la pantalla y retomar después: cada
+  // mensaje sale una sola vez, no importa cuántas veces se toque.
+  async function sendBatches(id: string) {
+    setBusy(id);
+    setError(null);
+    let sentHere = 0;
+    const say = (text: string) => setSendInfo((prev) => ({ ...prev, [id]: text }));
+    try {
+      for (let i = 0; i < 400; i++) {
+        const r = await apiFetch<DispatchProgress>(`/api/admin/marketing/campaigns/${id}/dispatch`, { method: "POST" });
+        sentHere += r.sent;
+        const left = r.remaining.toLocaleString("es-AR");
+        if (r.finished || r.status === "FINISHED" || r.status === "FAILED") {
+          say(`Envío terminado: ${sentHere.toLocaleString("es-AR")} mails salieron en esta sesión.`);
+          break;
+        }
+        if (r.stopped) {
+          say(`${STOP_TEXT[r.stopped] ?? "El envío se detuvo."} Enviados en esta sesión: ${sentHere.toLocaleString("es-AR")}. Quedan ${left}.`);
+          break;
+        }
+        if (r.sent + r.failed + r.skipped === 0) {
+          // Nada salió en esta tanda: lo que queda espera su turno de reintento (2 minutos entre intentos).
+          say(`Quedan ${left} mensajes esperando para reintentarse. Volvé a tocar el botón en unos minutos.`);
+          break;
+        }
+        say(`Enviando… ${sentHere.toLocaleString("es-AR")} enviados, quedan ${left}.`);
+      }
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  }
+
   function audienceText(c: CampaignDTO): string {
     if (!c.segmentId) return "Sin audiencia elegida";
     return c.segmentName ? `Audiencia: ${c.segmentName}` : "Audiencia eliminada";
@@ -60,10 +119,18 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <strong>Todavía no se pueden enviar campañas:</strong> ningún canal está conectado. Por ahora las campañas se
-        arman y se revisan, y quedan guardadas como borrador.
-      </div>
+      {data.channels.EMAIL ? (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <strong>Email conectado.</strong> Los mails salen como “{data.context.storeName} vía Blend”, solo a clientes que
+          aceptaron recibir promociones, y cada uno lleva su enlace para darse de baja. No se envía entre las 22:00 y las
+          08:00, y hay un tope de 100 mails por día en todo Blend: si una campaña no entra, sigue al día siguiente.
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Todavía no se pueden enviar campañas:</strong> ningún canal está conectado. Por ahora las campañas se
+          arman y se revisan, y quedan guardadas como borrador.
+        </div>
+      )}
 
       {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
@@ -113,6 +180,8 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                   {c.updatedBy ? ` por ${c.updatedBy}` : ""}
                 </p>
 
+                {sendInfo[c.id] && <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">{sendInfo[c.id]}</p>}
+
                 <div className="mt-3 flex flex-wrap gap-2">
                   {cancelling === c.id ? (
                     <>
@@ -152,6 +221,15 @@ export default function CampaignsTab({ data, reload }: { data: CampaignsListDTO;
                       >
                         {draft ? "Editar y revisar" : "Ver resultados"}
                       </button>
+                      {(c.status === "SCHEDULED" || c.status === "SENDING") && (
+                        <button
+                          disabled={busy === c.id}
+                          onClick={() => sendBatches(c.id)}
+                          className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                        >
+                          {busy === c.id ? "Enviando..." : c.status === "SCHEDULED" ? "Enviar ahora" : "Seguir enviando"}
+                        </button>
+                      )}
                       {(c.status === "SCHEDULED" || c.status === "SENDING") && (
                         <button
                           disabled={busy === c.id}

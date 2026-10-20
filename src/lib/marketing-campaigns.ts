@@ -176,7 +176,13 @@ export async function listCampaigns(tenantId: string, now: Date = new Date()): P
     const filter = parseStoredFilter(s.filter);
     return { id: s.id, name: s.name, matched: filter ? matchSegment(all, filter, t).length : null };
   });
-  return { context, campaigns: rows.map(toDTO), templates, segments };
+  return {
+    channels: { EMAIL: hasProvider("EMAIL"), WHATSAPP: hasProvider("WHATSAPP") },
+    context,
+    campaigns: rows.map(toDTO),
+    templates,
+    segments,
+  };
 }
 
 // --- Altas, cambios y cancelación -------------------------------------------------------------------------

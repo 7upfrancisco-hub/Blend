@@ -1073,6 +1073,10 @@ enum MarketingConsentSource {
   CHECKOUT
   // Lo registró el local desde la ficha del cliente, con una nota de cómo lo aceptó.
   MANUAL
+  // El propio cliente pidió la baja con el enlace que lleva cada mail de campaña.
+  UNSUBSCRIBE
+  // El cliente marcó un mail de campaña como spam (aviso del proveedor de envío).
+  COMPLAINT
 }
 
 model MarketingConsent {

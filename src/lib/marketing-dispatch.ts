@@ -5,6 +5,8 @@ import { logMarketingAudit } from "@/lib/marketing-audit";
 import { CONSENT_CHANNEL_LABELS } from "@/lib/marketing-shared";
 import { exclusionReason, type CustomerFacts } from "@/lib/marketing-segments-engine";
 import { getProvider } from "@/lib/marketing-provider";
+import { unsubscribePostUrl, unsubscribeUrl } from "@/lib/marketing-unsubscribe";
+import { setConsent } from "@/lib/marketing-consent";
 import { loadContext, resolveCampaignAudience, reviewCampaign } from "@/lib/marketing-campaigns";
 import { canTransition, describeOffer, renderTemplate } from "@/lib/marketing-campaigns-shared";
 import {
@@ -26,7 +28,8 @@ import {
 //    un reintento nunca duplica ninguno de los dos, y el proveedor recibe siempre la misma
 //    clave de idempotencia.
 //  - Pausar o cancelar corta el envío en el siguiente mensaje.
-//  - Respeta el presupuesto, el horario de silencio y el tope diario.
+//  - Respeta el presupuesto, el horario de silencio y el tope diario GLOBAL de Blend (100 mails por
+//    día entre todos los locales, los primeros que lleguen).
 // Sin proveedor registrado para el canal (hoy, siempre) no se puede confirmar ni enviar nada.
 
 export type ActionResult<T = undefined> =
@@ -219,9 +222,9 @@ export async function runDispatch(
 
   const context = await loadContext(tenantId);
   const dailyLimit = opts.dailyLimit ?? DAILY_SEND_LIMIT;
-  let sentToday = await prisma.marketingMessage.count({
-    where: { tenantId, status: { in: ["SENT", "DELIVERED"] }, sentAt: { gte: arDayStart(now) } },
-  });
+  // Tope GLOBAL: se cuentan los mails enviados hoy por todos los locales, no solo por este.
+  let sentToday = await countSentToday(now);
+  let sinceCount = 0;
   const hasOffer = campaign.offerType !== "NONE" && campaign.offerValue !== null;
   const offerText = describeOffer(campaign);
 
@@ -249,21 +252,37 @@ export async function runDispatch(
       result.stopped = fresh?.status === "PAUSED" ? "paused" : fresh?.status === "CANCELLED" ? "cancelled" : "not_active";
       break;
     }
+    // Otras corridas (de este local o de otro) también están enviando: se vuelve a contar cada
+    // tanto, y en cada mensaje cuando ya falta poco, para no pasarse del tope.
+    if (++sinceCount >= 10 || sentToday + 10 >= dailyLimit) {
+      sentToday = await countSentToday(now);
+      sinceCount = 0;
+    }
     if (sentToday >= dailyLimit) {
       result.stopped = "daily_limit";
       break;
     }
 
-    // Un mensaje por destinatario: si ya existía, es un reintento y se reutiliza.
-    const message =
-      r.message ??
-      (await prisma.marketingMessage.create({
-        data: { tenantId, campaignId, recipientId: r.id, channel: campaign.channel },
-      }));
+    // Un mensaje por destinatario: si ya existía, es un reintento y se reutiliza. Si dos corridas
+    // simultáneas (por ejemplo la que arranca al confirmar y un «Enviar ahora») llegan al mismo
+    // destinatario a la vez, una crea el mensaje y la otra pierde por el índice único: esa lo deja
+    // en manos de la primera y sigue con el siguiente.
+    let message = r.message;
+    if (!message) {
+      try {
+        message = await prisma.marketingMessage.create({
+          data: { tenantId, campaignId, recipientId: r.id, channel: campaign.channel },
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
+        throw err;
+      }
+    }
 
+    const claimedMessage = message;
     const skip = async (reason: string) => {
       await prisma.marketingMessage.update({
-        where: { id: message.id },
+        where: { id: claimedMessage.id },
         data: { status: "SKIPPED", skipReason: reason, nextAttemptAt: null },
       });
       result.skipped++;
@@ -340,6 +359,10 @@ export async function runDispatch(
         body,
         // Mismo en cada reintento: el proveedor no envía dos veces.
         idempotencyKey: message.id,
+        fromName: context.storeName,
+        // Todo mensaje lleva su enlace de baja: no es opcional.
+        unsubscribeUrl: unsubscribeUrl(message.id),
+        unsubscribePostUrl: unsubscribePostUrl(message.id),
       });
     } catch {
       sendResult = { ok: false as const, retryable: true, errorCode: "provider_exception" };
@@ -449,19 +472,57 @@ async function ensureCoupon(
   throw new Error("No se pudo generar un código de cupón único.");
 }
 
-// --- Eventos del proveedor (entregado, rebotó) ------------------------------------------------------------------
+// Mails enviados en el día (hora de Argentina) de `now`, entre TODOS los locales.
+export async function countSentToday(now: Date): Promise<number> {
+  const start = arDayStart(now);
+  return prisma.marketingMessage.count({
+    where: {
+      status: { in: ["SENT", "DELIVERED"] },
+      sentAt: { gte: start, lt: new Date(start.getTime() + DAY_MS) },
+    },
+  });
+}
+
+// Mensajes de una campaña que todavía están por salir o esperando un reintento.
+export async function countPending(tenantId: string, campaignId: string): Promise<number> {
+  return prisma.marketingCampaignRecipient.count({
+    where: { campaignId, tenantId, eligible: true, OR: [{ message: { is: null } }, { message: { is: { status: "QUEUED" } } }] },
+  });
+}
+
+// --- Eventos del proveedor (entregado, rebotó, spam) ------------------------------------------------------------
 
 // Aplica un evento del proveedor a un mensaje. Es idempotente y tolera eventos repetidos o fuera de
 // orden: "entregado" solo sube un mensaje enviado, y un rebote tardío no pisa un "entregado".
 export async function applyProviderEvent(input: {
   providerId: string;
-  event: "DELIVERED" | "FAILED";
+  event: "DELIVERED" | "FAILED" | "COMPLAINED";
   at?: Date;
   errorCode?: string;
 }): Promise<{ matched: boolean; changed: boolean }> {
   const message = await prisma.marketingMessage.findFirst({ where: { providerId: input.providerId } });
   if (!message) return { matched: false, changed: false };
   const at = input.at ?? new Date();
+
+  // Marcó el mail como spam: baja inmediata (no recibe más promociones de ese local). El mensaje
+  // queda como estaba (se entregó); lo que cambia es el consentimiento, en el libro con su origen.
+  if (input.event === "COMPLAINED") {
+    const recipient = await prisma.marketingCampaignRecipient.findUnique({
+      where: { id: message.recipientId },
+      select: { customerId: true },
+    });
+    if (!recipient) return { matched: true, changed: false };
+    const res = await setConsent({
+      tenantId: message.tenantId,
+      customerId: recipient.customerId,
+      channel: message.channel,
+      status: "REVOKED",
+      source: "COMPLAINT",
+      evidence: "El cliente marcó un mail de campaña como spam",
+      actor: null,
+    });
+    return { matched: true, changed: res.ok && res.changed };
+  }
 
   if (input.event === "DELIVERED") {
     const res = await prisma.marketingMessage.updateMany({
