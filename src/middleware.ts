@@ -42,10 +42,12 @@ export const config = {
 // atención: se sigue con el último estado conocido (local, usuario y rol) o, si no hay ninguno,
 // se deja pasar pero con el rol NO asumido como gerente: el más restringido que todavía deja
 // operar la comanda. Esa respuesta de emergencia se guarda poco (5 s) para reintentar pronto sin
-// que cada pedido espere el timeout de la consulta.
+// que cada pedido espere el timeout de la consulta (8 s).
 const STATE_TTL_MS = 30_000;
 const FAILURE_TTL_MS = 5_000;
-const QUERY_TIMEOUT_MS = 4_000;
+// Holgado a propósito: un arranque en frío del servidor más el despertar de la base pueden pasar de 4 s, y
+// pasarse del tiempo manda a un gerente a «Acceso restringido» hasta el próximo intento (5 s).
+const QUERY_TIMEOUT_MS = 8_000;
 // Tope de entradas guardadas por instancia (una por local+usuario): si se llena, se vacía.
 const CACHE_MAX_ENTRIES = 5_000;
 

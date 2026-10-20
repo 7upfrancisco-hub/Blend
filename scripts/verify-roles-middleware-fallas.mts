@@ -63,7 +63,7 @@ now += 31_000;
 const t0 = realNow();
 const st = await req("u-m", MONEY);
 const took = realNow() - t0;
-check("consulta colgada: se corta por timeout (no cuelga el pedido) y sigue con el último estado", took < 6_000 && st === 200, `${took} ms, status ${st}`);
+check("consulta colgada: se corta por timeout (no cuelga el pedido) y sigue con el último estado", took > 7_000 && took < 10_000 && st === 200, `${took} ms, status ${st}`);
 
 console.log(results.join("\n"));
 console.log(failed === 0 ? "\nTODO OK" : `\n${failed} FALLAS`);
