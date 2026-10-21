@@ -14,13 +14,17 @@ import {
 
 // Integraciones pagas (Fase 34): funciones extra que Blend le suma al local y
 // cobra en la factura mensual. El local las pide; Blend las confirma.
+// Funciones que Blend activa por local pero que viven dentro de otra (Sorpresas, dentro de
+// Fidelización): no son una integración aparte para el local, así que no se listan acá.
+const INSIDE_ANOTHER = ["surprise"];
+
 export default function IntegracionesClient() {
   const [data, setData] = useState<MyIntegrationsDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function load() {
     apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
-      .then(setData)
+      .then((d) => setData({ ...d, items: d.items.filter((i) => !INSIDE_ANOTHER.includes(i.key)) }))
       .catch((err: ApiError) => setError(err.message));
   }
 
@@ -139,14 +143,6 @@ function IntegrationCard({
                 className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
               >
                 Abrir Fidelización
-              </Link>
-            )}
-            {item.key === "surprise" && (
-              <Link
-                href="/admin/fidelizacion"
-                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
-              >
-                Abrir Sorpresas
               </Link>
             )}
             {item.key === "intelligence" && (
