@@ -11,6 +11,13 @@ body {
   @apply bg-white text-neutral-900;
 }
 
+/* Panel (/admin/*): el espacio de la barra de scroll queda siempre reservado, así el
+   encabezado y el contenido no se corren unos píxeles al pasar de una pantalla corta
+   (Dashboard, sin barra) a una larga (Configuración, con barra). */
+html:has(.admin-shell) {
+  scrollbar-gutter: stable;
+}
+
 /* Tokens semánticos base (claros) — solo por si algún token se usa fuera del
    storefront. El storefront los pisa según el tema elegido.
    --s-accent-* / --s-on-accent son la personalización por local (color de
