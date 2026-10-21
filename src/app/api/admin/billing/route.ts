@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   const tenantId = requireTenantId(request);
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { id: true, billingStartsAt: true },
+    select: { id: true, name: true, billingStartsAt: true },
   });
   if (!tenant) {
     return NextResponse.json({ error: "El local no existe." }, { status: 404 });
@@ -47,6 +47,7 @@ export async function GET(request: Request) {
   const pending = rows.filter((i) => i.status === "PENDING");
 
   return NextResponse.json({
+    tenantName: tenant.name,
     active: !!tenant.billingStartsAt,
     balanceDue: pending.reduce((s, i) => s + i.total, 0),
     pendingCount: pending.length,

@@ -130,6 +130,8 @@ export function billingState(billingStartsAt: string | null): BillingState {
 
 // Respuesta de GET /api/admin/billing ("Mis facturas" del local).
 export interface MyBillingDTO {
+  // Nombre del local en Blend: va en el mensaje de WhatsApp con el comprobante de pago.
+  tenantName: string;
   active: boolean;
   billingStartsAt: string | null;
   balanceDue: number;
