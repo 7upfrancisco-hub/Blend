@@ -13,10 +13,9 @@ import {
 // Menú lateral de Configuración (computadora) y selector compacto (celular).
 //
 // Computadora: queda fijo a la izquierda de la pantalla que se abre. Se puede dejar
-// abierto (con nombres) o contraído (solo íconos, una tira angosta). Contraído, al pasar el
-// cursor (o al llegar con el teclado) se despliega POR ENCIMA del contenido sin
-// moverlo; el botón de arriba lo deja fijo abierto o lo contrae. Lo elegido se recuerda en
-// este navegador.
+// abierto (con nombres, por defecto) o contraído (solo íconos, una tira angosta). Solo el
+// botón de arriba lo abre o lo cierra: no se despliega al pasar el cursor. Lo elegido se
+// recuerda en este navegador.
 // Celular: una barra con la opción actual que despliega la lista de opciones hacia abajo.
 
 const STORAGE_KEY = "blend.configNav.pinned";
@@ -143,18 +142,14 @@ export default function ConfigSidebar() {
   const pathname = usePathname();
   const active = activeConfigItem(pathname);
 
-  // Escritorio: fijo abierto (por defecto) o contraído; el cursor/teclado lo despliega encima.
-  const [pinned, setPinned] = useState(true);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  // Tras contraerlo con el botón el cursor sigue encima: no se vuelve a abrir hasta que salga.
-  const [suppressHover, setSuppressHover] = useState(false);
+  // Escritorio: abierto por defecto; se contrae y se vuelve a abrir solo con el botón.
+  const [expanded, setExpanded] = useState(true);
   // Celular: lista abierta.
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(STORAGE_KEY) === "0") setPinned(false);
+      if (window.localStorage.getItem(STORAGE_KEY) === "0") setExpanded(false);
     } catch {
       // sin almacenamiento (ventana privada, datos bloqueados): queda abierto
     }
@@ -164,19 +159,15 @@ export default function ConfigSidebar() {
     setMobileOpen(false);
   }, [pathname]);
 
-  function togglePinned() {
-    const next = !pinned;
-    setPinned(next);
-    if (!next) setSuppressHover(true);
+  function toggleExpanded() {
+    const next = !expanded;
+    setExpanded(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
     } catch {
       // solo es una comodidad
     }
   }
-
-  const expanded = pinned || focused || (hovered && !suppressHover);
-  const floating = expanded && !pinned;
 
   function rowClass(item: ConfigItem, mobile: boolean) {
     const isActive = active?.href === item.href;
@@ -252,25 +243,11 @@ export default function ConfigSidebar() {
       {/* Computadora y tablet */}
       <aside
         className="sticky top-6 hidden shrink-0 self-start transition-[width] duration-200 md:block"
-        style={{ width: pinned ? WIDTH_OPEN : WIDTH_RAIL }}
+        style={{ width: expanded ? WIDTH_OPEN : WIDTH_RAIL }}
       >
         <nav
           aria-label="Configuración"
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => {
-            setHovered(false);
-            setSuppressHover(false);
-          }}
-          onFocus={(e) => {
-            if (e.target.matches(":focus-visible")) setFocused(true);
-          }}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
-          }}
-          className={
-            "relative z-20 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-1.5 transition-[width,box-shadow] duration-200 " +
-            (floating ? "shadow-xl" : "shadow-sm")
-          }
+          className="relative z-20 overflow-hidden rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-sm transition-[width] duration-200"
           style={{ width: expanded ? WIDTH_OPEN : WIDTH_RAIL }}
         >
           <div
@@ -285,13 +262,13 @@ export default function ConfigSidebar() {
             )}
             <button
               type="button"
-              onClick={togglePinned}
-              aria-label={pinned ? "Contraer el menú" : "Mantener el menú abierto"}
-              aria-pressed={pinned}
-              title={pinned ? "Contraer el menú" : "Mantener el menú abierto"}
+              onClick={toggleExpanded}
+              aria-label={expanded ? "Cerrar el menú" : "Abrir el menú"}
+              aria-expanded={expanded}
+              title={expanded ? "Cerrar el menú" : "Abrir el menú"}
               className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-navy-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
-              <Chevron direction={pinned ? "left" : "right"} />
+              <Chevron direction={expanded ? "left" : "right"} />
             </button>
           </div>
 
