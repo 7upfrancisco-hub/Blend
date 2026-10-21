@@ -16,8 +16,8 @@ import {
 import { downloadInvoiceReport } from "@/lib/invoice-pdf";
 import { blendWhatsappLink } from "@/lib/blend-contact";
 
-// Mensaje prearmado para mandarle a Blend el comprobante de pago: dice de qué local es y qué
-// facturas pendientes está pagando, así se puede registrar el pago sin preguntar nada.
+// Mensaje prearmado para mandarle a Blend el comprobante de pago: dice de qué local es y, si hay
+// facturas pendientes, cuáles está pagando, así se puede registrar el pago sin preguntar nada.
 function receiptMessage(data: MyBillingDTO): string {
   const pending = data.invoices.filter((i) => i.status === "PENDING");
   const lines = pending.map(
@@ -27,8 +27,7 @@ function receiptMessage(data: MyBillingDTO): string {
   return [
     "Hola! Te envío el comprobante de pago de mi factura de Blend.",
     `Local: ${data.tenantName}`,
-    ...(lines.length > 0 ? ["Facturas:", ...lines] : []),
-    `Total: ${formatCurrency(data.balanceDue)}`,
+    ...(lines.length > 0 ? ["Facturas:", ...lines, `Total: ${formatCurrency(data.balanceDue)}`] : []),
   ].join("\n");
 }
 
@@ -138,30 +137,40 @@ export default function FacturacionClient() {
             </div>
           </div>
 
-          {data.balanceDue > 0 && (data.paymentInfo || blendWhatsappLink("")) && (
-            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-              <h3 className="mb-1 text-sm font-semibold text-navy-900">Cómo pagar</h3>
-              {data.paymentInfo && (
-                <p className="whitespace-pre-line text-sm text-neutral-700">{data.paymentInfo}</p>
-              )}
-              {blendWhatsappLink("") && (
-                <div className={data.paymentInfo ? "mt-4 border-t border-neutral-100 pt-4" : ""}>
-                  <p className="mb-3 text-sm text-neutral-600">
-                    Cuando pagues, mandanos el comprobante por WhatsApp para que registremos el
-                    pago.
-                  </p>
-                  <a
-                    href={blendWhatsappLink(receiptMessage(data)) ?? undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-                  >
-                    Enviar comprobante por WhatsApp
-                  </a>
-                </div>
-              )}
-            </div>
-          )}
+          {(() => {
+            // El botón del comprobante se ve siempre; los datos de pago, solo si hay saldo.
+            const owes = data.balanceDue > 0;
+            const showInfo = owes && !!data.paymentInfo;
+            const waLink = blendWhatsappLink(receiptMessage(data));
+            if (!showInfo && !waLink) return null;
+            return (
+              <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+                <h3 className="mb-1 text-sm font-semibold text-navy-900">
+                  {owes ? "Cómo pagar" : "Comprobante de pago"}
+                </h3>
+                {showInfo && (
+                  <p className="whitespace-pre-line text-sm text-neutral-700">{data.paymentInfo}</p>
+                )}
+                {waLink && (
+                  <div className={showInfo ? "mt-4 border-t border-neutral-100 pt-4" : ""}>
+                    <p className="mb-3 text-sm text-neutral-600">
+                      {owes
+                        ? "Cuando pagues, mandanos el comprobante por WhatsApp para que registremos el pago."
+                        : "Si pagaste una factura, mandanos el comprobante por WhatsApp para que registremos el pago."}
+                    </p>
+                    <a
+                      href={waLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                    >
+                      Enviar comprobante por WhatsApp
+                    </a>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {data.tiers.length > 0 && (
             <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
