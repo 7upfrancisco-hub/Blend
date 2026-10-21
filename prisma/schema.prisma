@@ -48,6 +48,8 @@ model Tenant {
   integrations      TenantIntegration[]
   // Programas de fidelización del local (Fase 35).
   loyaltyPrograms   LoyaltyProgram[]
+  // Sorpresas de fidelización (premios al azar entre los pedidos entregados).
+  loyaltySurprises  LoyaltySurprise[]
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
   announcements     Announcement[]
   supportMessages   SupportMessage[]
@@ -982,8 +984,12 @@ model LoyaltyProgress {
 // programa: si después se edita el programa, los beneficios ya emitidos no cambian.
 model LoyaltyReward {
   id             String              @id @default(cuid())
-  program        LoyaltyProgram      @relation(fields: [programId], references: [id], onDelete: Cascade)
-  programId      String
+  // Un beneficio viene de un programa (por avance) o de una sorpresa (por sorteo): uno
+  // de los dos, nunca ambos.
+  program        LoyaltyProgram?     @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId      String?
+  surprise       LoyaltySurprise?    @relation(fields: [surpriseId], references: [id], onDelete: Cascade)
+  surpriseId     String?
   customer       Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
   customerId     String
   programName    String
@@ -1010,6 +1016,104 @@ model LoyaltyReward {
 
   @@index([customerId, status])
   @@index([programId, status])
+  @@index([surpriseId, status])
+}
+
+// --- Sorpresas de Fidelización ------------------------------------------------------------
+//
+// El local elige cuándo regalar: "cada N pedidos entregados, uno gana" (EVERY_N) o "cada
+// pedido entregado tiene X% de chances" (CHANCE). El pedido ganador emite un beneficio común
+// (LoyaltyReward con surpriseId) que el cliente usa en una compra futura. Integración "surprise"
+// (oculta hasta la revisión legal). Ver src/lib/loyalty-surprise.ts.
+
+enum LoyaltySurpriseMode {
+  EVERY_N
+  CHANCE
+}
+
+enum LoyaltySurpriseOutcome {
+  // Participó y no le tocó.
+  LOST
+  // Le tocó y se emitió el beneficio.
+  WON
+  // Le tocaba pero no se emitió: tope total de premios o tope por cliente.
+  BLOCKED
+}
+
+model LoyaltySurprise {
+  id             String               @id @default(cuid())
+  tenant         Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId       String
+  name           String
+  mode           LoyaltySurpriseMode
+  // EVERY_N: tamaño del bloque (uno gana por cada bloque completo).
+  everyN         Int?
+  // CHANCE: probabilidad de cada pedido (0,01 a 100).
+  chancePercent  Float?
+  // Compra mínima (productos, sin envío) para participar.
+  minPurchase    Float                @default(0)
+  // Canales que participan (vacío = retiro y envío) y días de la semana en que se hizo el
+  // pedido (0 = domingo ... 6 = sábado, horario de Argentina; vacío = todos).
+  orderTypes     OrderType[]
+  orderDays      Int[]
+  // Premios posibles: [{ type: "FIXED" | "PERCENT", value, weight }]. Se elige uno al azar
+  // según el peso.
+  prizes         Json
+  // Condiciones del beneficio que se emite (mismas que un programa).
+  minRedeem      Float                @default(0)
+  validDays      Int                  @default(30)
+  enabledDays    Int[]
+  // Topes: premios en total y por cliente (null = sin tope).
+  maxRewards     Int?
+  maxPerCustomer Int?
+  // Bases y condiciones que ve el cliente.
+  terms          String?
+  status         LoyaltyProgramStatus @default(ACTIVE)
+  // Solo participan los pedidos hechos entre estas fechas (y entregados con la sorpresa activa).
+  startsAt       DateTime             @default(now())
+  endsAt         DateTime?
+  // Pedidos que participaron: es el cursor de los bloques (se actualiza con la fila bloqueada).
+  entriesCount   Int                  @default(0)
+  entries        LoyaltySurpriseEntry[]
+  blocks         LoyaltySurpriseBlock[]
+  rewards        LoyaltyReward[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([tenantId, status])
+}
+
+// Posición ganadora de cada bloque, sorteada al abrirlo. No se muestra a nadie hasta que el
+// ganador ya se conoce.
+model LoyaltySurpriseBlock {
+  id             String          @id @default(cuid())
+  surprise       LoyaltySurprise @relation(fields: [surpriseId], references: [id], onDelete: Cascade)
+  surpriseId     String
+  block          Int
+  winnerPosition Int
+  createdAt      DateTime        @default(now())
+
+  @@unique([surpriseId, block])
+}
+
+// Libro de participaciones: un pedido participa una sola vez por sorpresa.
+model LoyaltySurpriseEntry {
+  id         String                 @id @default(cuid())
+  surprise   LoyaltySurprise        @relation(fields: [surpriseId], references: [id], onDelete: Cascade)
+  surpriseId String
+  orderId    String
+  customerId String
+  // EVERY_N: bloque y lugar dentro del bloque (1 a N). CHANCE: null.
+  block      Int?
+  position   Int?
+  outcome    LoyaltySurpriseOutcome
+  // Por qué no se emitió (outcome BLOCKED).
+  note       String?
+  rewardId   String?                @unique
+  createdAt  DateTime               @default(now())
+
+  @@unique([surpriseId, orderId])
+  @@index([surpriseId, createdAt])
 }
 
 enum LoyaltyTransactionType {

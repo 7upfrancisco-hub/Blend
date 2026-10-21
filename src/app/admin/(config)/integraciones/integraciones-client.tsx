@@ -141,6 +141,14 @@ function IntegrationCard({
                 Abrir Fidelización
               </Link>
             )}
+            {item.key === "surprise" && (
+              <Link
+                href="/admin/fidelizacion"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
+              >
+                Abrir Sorpresas
+              </Link>
+            )}
             {item.key === "intelligence" && (
               <Link
                 href="/admin/inteligencia"

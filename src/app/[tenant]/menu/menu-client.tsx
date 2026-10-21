@@ -7,6 +7,7 @@ import { isValidHex, suggestOnAccent } from "@/lib/theme-color";
 import ThemeToggle from "@/components/ThemeToggle";
 import InstallPwa from "@/components/InstallPwa";
 import LoyaltyPanel, { type PanelProgram } from "@/components/LoyaltyPanel";
+import type { PublicSurpriseDTO } from "@/lib/loyalty-surprise-shared";
 import BlendCoin from "@/components/BlendCoin";
 import BannerCarousel from "@/components/BannerCarousel";
 import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
@@ -38,6 +39,8 @@ interface StoreInfo {
   banners: string[];
   // Programas de fidelización activos (null si el local no tiene la integración).
   loyaltyPrograms: PanelProgram[] | null;
+  // Sorpresas activas (lista vacía si el local no tiene ninguna).
+  loyaltySurprises?: PublicSurpriseDTO[];
 }
 
 // Acepta que el local cargue el @handle, el nombre solo, o la URL completa.
@@ -116,7 +119,10 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
       .then((s) => {
         setStoreInfo(s);
         // El link de la pantalla del pedido abre directo "Mis beneficios".
-        if (s.loyaltyPrograms && new URLSearchParams(window.location.search).get("beneficios") === "1") {
+        if (
+          (s.loyaltyPrograms || (s.loyaltySurprises?.length ?? 0) > 0) &&
+          new URLSearchParams(window.location.search).get("beneficios") === "1"
+        ) {
           setLoyaltyOpen(true);
         }
       })
@@ -284,7 +290,7 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
         </header>
       )}
 
-      {storeInfo?.loyaltyPrograms && (
+      {storeInfo && (storeInfo.loyaltyPrograms || (storeInfo.loyaltySurprises?.length ?? 0) > 0) && (
         <button
           type="button"
           onClick={() => setLoyaltyOpen(true)}
@@ -294,12 +300,14 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
             <BlendCoin size={32} />
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-accent">
-                {storeInfo.loyaltyPrograms.length === 1
+                {storeInfo.loyaltyPrograms?.length === 1
                   ? storeInfo.loyaltyPrograms[0].name
-                  : "Beneficios para clientes"}
+                  : !storeInfo.loyaltyPrograms && storeInfo.loyaltySurprises?.length === 1
+                    ? storeInfo.loyaltySurprises[0].name
+                    : "Beneficios para clientes"}
               </span>
               <span className="block truncate text-xs text-muted">
-                Mirá tu avance
+                {storeInfo.loyaltyPrograms ? "Mirá tu avance" : "Mirá tus premios"}
               </span>
             </span>
           </span>
@@ -364,10 +372,11 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
         </button>
       )}
 
-      {loyaltyOpen && storeInfo?.loyaltyPrograms && (
+      {loyaltyOpen && storeInfo && (storeInfo.loyaltyPrograms || (storeInfo.loyaltySurprises?.length ?? 0) > 0) && (
         <LoyaltyPanel
           tenantSlug={tenantSlug}
-          programs={storeInfo.loyaltyPrograms}
+          programs={storeInfo.loyaltyPrograms ?? []}
+          surprises={storeInfo.loyaltySurprises ?? []}
           onClose={() => setLoyaltyOpen(false)}
         />
       )}

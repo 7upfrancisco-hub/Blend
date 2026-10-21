@@ -46,6 +46,8 @@ export interface LoyaltyRewardRowDTO {
   customerName: string;
   customerPhone: string;
   programName: string;
+  // Viene de una Sorpresa (por sorteo) y no de un programa.
+  isSurprise: boolean;
   rewardType: LoyaltyRewardType;
   rewardValue: number;
   issuedAt: string;

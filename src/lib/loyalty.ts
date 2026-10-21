@@ -8,6 +8,12 @@ import { isIntegrationActive } from "@/lib/integrations";
 import { normalizeArPhone } from "@/lib/phone";
 import { coinsText } from "@/lib/coins";
 import {
+  cancelOrderSurpriseRewards,
+  drawOrderSurprises,
+  findOrderSurpriseRewards,
+  surpriseActiveFrom,
+} from "@/lib/loyalty-surprise";
+import {
   clearLimit,
   isBlocked,
   recordFailure,
@@ -36,6 +42,8 @@ import type {
 //    repetible el sobrante pasa al ciclo siguiente.
 //  - Los beneficios guardan un snapshot del programa: editarlo no cambia los ya emitidos.
 //  - Todo movimiento queda en LoyaltyTransaction (nunca se edita ni se borra).
+//  - Si el local tiene Sorpresas, el mismo pedido entregado participa también de los sorteos
+//    (ver src/lib/loyalty-surprise.ts), dentro de la misma transacción y con la misma marca.
 
 const D2 = (n: number) => Math.round(n * 100) / 100;
 const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const;
@@ -283,6 +291,8 @@ export async function applyOrderLoyalty(orderId: string, tenantId: string): Prom
     select: { status: true, activeFrom: true },
   });
   if (integration?.status !== "ACTIVE" || !integration.activeFrom) return "skipped";
+  // Sorpresas: desde cuándo está activa su integración (null = el local no las tiene).
+  const surpriseFrom = await surpriseActiveFrom(tenantId);
 
   return prisma.$transaction(async (tx) => {
     // Marca atómica: de varios procesos simultáneos, solo uno la consigue. Solo
@@ -301,7 +311,14 @@ export async function applyOrderLoyalty(orderId: string, tenantId: string): Prom
 
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
-      select: { customerId: true, total: true, deliveryFee: true, deliveredAt: true },
+      select: {
+        customerId: true,
+        total: true,
+        deliveryFee: true,
+        deliveredAt: true,
+        orderType: true,
+        createdAt: true,
+      },
     });
     // Pedido sin cliente identificable (teléfono no válido): no hay a quién sumarle.
     if (!order.customerId || !order.deliveredAt) return "applied";
@@ -368,6 +385,23 @@ export async function applyOrderLoyalty(orderId: string, tenantId: string): Prom
           amount: delta,
         },
       });
+    }
+
+    // Sorpresas: el pedido entregado participa de los sorteos de las que estén activas.
+    if (surpriseFrom) {
+      await drawOrderSurprises(
+        tx,
+        {
+          tenantId,
+          orderId,
+          customerId: order.customerId,
+          amount,
+          orderType: order.orderType,
+          createdAt: order.createdAt,
+          deliveredAt: order.deliveredAt,
+        },
+        surpriseFrom
+      );
     }
     return "applied";
   }, TX_OPTIONS);
@@ -451,7 +485,8 @@ export async function reverseOrderLoyalty(
       where: { tenantId, orderId, type: "EARN" },
       orderBy: { programId: "asc" },
     });
-    if (earns.length === 0) throw new LoyaltyReverseError("NOT_APPLIED");
+    const surpriseRewards = await findOrderSurpriseRewards(tx, tenantId, orderId);
+    if (earns.length === 0 && surpriseRewards.length === 0) throw new LoyaltyReverseError("NOT_APPLIED");
 
     const marked = await tx.order.updateMany({
       where: { id: orderId, tenantId, loyaltyAppliedAt: { not: null }, loyaltyReversedAt: null },
@@ -521,6 +556,14 @@ export async function reverseOrderLoyalty(
           note: used.length > 0 ? `${note} · un beneficio ya usado: el avance no se modificó` : note,
         },
       });
+    }
+
+    // Premios de Sorpresa que desbloqueó el pedido: los que no se usaron se anulan. El pedido
+    // sigue contando en su bloque (no se vuelve a sortear).
+    if (surpriseRewards.length > 0) {
+      const done = await cancelOrderSurpriseRewards(tx, { tenantId, orderId, note, rewards: surpriseRewards });
+      rewardsCancelled += done.cancelled;
+      rewardsKept += done.kept;
     }
     return { programs: earns.length, rewardsCancelled, rewardsKept };
   }, TX_OPTIONS);
@@ -711,6 +754,7 @@ export function toRewardDTO(r: LoyaltyReward, now = new Date()): LoyaltyRewardDT
   return {
     id: r.id,
     programId: r.programId,
+    surpriseId: r.surpriseId,
     programName: r.programName,
     rewardType: r.rewardType,
     rewardValue: r.rewardValue,

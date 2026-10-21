@@ -8,16 +8,18 @@ import SummaryTab from "./summary-tab";
 import ProgramsTab from "./programs-tab";
 import ClientsTab from "./clients-tab";
 import RewardsTab from "./rewards-tab";
+import SurprisesTab from "./surprises-tab";
 
 // Fidelización de clientes (Fase 35, integración paga): el local define programas
 // (por compras o por monto), Blend registra el avance de cada cliente al entregar
 // los pedidos y emite los beneficios, que el cliente usa desde la carta.
 
-type Tab = "resumen" | "programas" | "clientes" | "beneficios";
+type Tab = "resumen" | "programas" | "sorpresas" | "clientes" | "beneficios";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "resumen", label: "Resumen" },
   { id: "programas", label: "Programas" },
+  { id: "sorpresas", label: "Sorpresas" },
   { id: "clientes", label: "Clientes" },
   { id: "beneficios", label: "Beneficios emitidos" },
 ];
@@ -26,11 +28,16 @@ export default function FidelizacionClient() {
   const [tab, setTab] = useState<Tab>("resumen");
   // null = todavía no se sabe; false = el local no tiene la integración activa.
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  // Sorpresas: extensión de Fidelización que Blend activa por local (la pestaña solo aparece si está).
+  const [surprises, setSurprises] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
-      .then((d) => setEnabled(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE"))
+      .then((d) => {
+        setEnabled(d.items.find((i) => i.key === "loyalty")?.status === "ACTIVE");
+        setSurprises(d.items.find((i) => i.key === "surprise")?.status === "ACTIVE");
+      })
       .catch((err: ApiError) => setError(err.message));
   }, []);
 
@@ -63,7 +70,7 @@ export default function FidelizacionClient() {
       ) : (
         <>
           <div className="mb-6 flex flex-wrap gap-1 border-b border-neutral-200">
-            {TABS.map((t) => (
+            {TABS.filter((t) => t.id !== "sorpresas" || surprises).map((t) => (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
@@ -80,6 +87,7 @@ export default function FidelizacionClient() {
           </div>
           {tab === "resumen" && <SummaryTab onGoPrograms={() => setTab("programas")} />}
           {tab === "programas" && <ProgramsTab />}
+          {tab === "sorpresas" && surprises && <SurprisesTab />}
           {tab === "clientes" && <ClientsTab />}
           {tab === "beneficios" && <RewardsTab />}
         </>

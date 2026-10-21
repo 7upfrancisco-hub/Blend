@@ -29,6 +29,15 @@ export const INTEGRATION_DEFAULTS = {
     description:
       "Convertí tus clientes y pedidos en acciones comerciales medibles: armá audiencias (por ejemplo, quienes dejaron de comprar), creá campañas con cupones y mirá cuántos clientes volvieron y cuánto vendiste. Solo se contacta a clientes que aceptaron recibir promociones.",
   },
+  surprise: {
+    // Arranca oculta del catálogo: es una extensión de Fidelización (necesita que esté activa) y
+    // un premio al azar atado a una compra puede requerir autorización según la provincia. Blend
+    // la activa a un local puntual desde el super-admin cuando corresponda.
+    visible: false,
+    name: "Blend Sorpresa",
+    description:
+      "Premios sorpresa para tus clientes, dentro de Fidelización: elegís cuándo regalar (cada cierta cantidad de pedidos o por probabilidad), qué regalar y con qué condiciones. El pedido ganador recibe un premio que usa en su próxima compra.",
+  },
 } as const;
 
 export type IntegrationKey = keyof typeof INTEGRATION_DEFAULTS;

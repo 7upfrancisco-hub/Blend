@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { paymentAvailability } from "@/lib/payment-availability";
 import { resolveTenantBySlug } from "@/lib/public-tenant";
 import { publicLoyaltyPrograms } from "@/lib/loyalty";
+import { publicSurprises } from "@/lib/loyalty-surprise-panel";
 import { isMarketingEnabled } from "@/lib/marketing";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +23,11 @@ export async function GET(
 
   // En paralelo: la config del local y sus programas de fidelización activos (null
   // si no tiene la integración).
-  const [settings, loyaltyPrograms, marketingOptIn] = await Promise.all([
+  const [settings, loyaltyPrograms, loyaltySurprises, marketingOptIn] = await Promise.all([
     prisma.settings.findUnique({ where: { tenantId: tenant.id } }),
     publicLoyaltyPrograms(tenant.id),
+    // Sorpresas activas (lista vacía si el local no las tiene).
+    publicSurprises(tenant.id),
     // Si el local tiene Blend Marketing, el checkout ofrece la casilla de promociones.
     isMarketingEnabled(tenant.id),
   ]);
@@ -92,6 +95,7 @@ export async function GET(
     banners,
     mpEnabled: availability.mp,
     loyaltyPrograms,
+    loyaltySurprises,
     marketingOptIn,
   });
 }

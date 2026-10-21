@@ -14,6 +14,8 @@ import BlendCoin from "@/components/BlendCoin";
 import { COINS_NOTE, rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
 import { coinsText } from "@/lib/coins";
 import { saveLoyaltyIdentity } from "@/lib/loyalty-client";
+import SurpriseInfo from "@/components/SurpriseInfo";
+import type { PublicSurpriseDTO } from "@/lib/loyalty-surprise-shared";
 import { checkoutConsentLabel } from "@/lib/marketing-shared";
 import { formatCurrency, ORDER_TYPE_LABELS, type PublicOrderDTO } from "@/types";
 import {
@@ -39,6 +41,8 @@ interface PublicSettings {
   prepTimePickupMinutes: number;
   // Programas de fidelización activos (null si el local no tiene la integración).
   loyaltyPrograms: { id: string }[] | null;
+  // Sorpresas activas: se muestran sus reglas antes de pedir (lista vacía si no hay).
+  loyaltySurprises?: PublicSurpriseDTO[];
   // El local tiene Blend Marketing: se ofrece la casilla de promociones por email.
   marketingOptIn?: boolean;
 }
@@ -726,7 +730,7 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
             {couponError && <p className="text-sm text-red-500">{couponError}</p>}
           </section>
 
-          {settings?.loyaltyPrograms && (
+          {(settings?.loyaltyPrograms || (settings?.loyaltySurprises?.length ?? 0) > 0) && (
             <section className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 shadow-sm">
               <label className="text-sm font-medium text-fg">Beneficios de fidelización</label>
               {appliedReward ? (
@@ -788,6 +792,11 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
               )}
               {benefitsError && <p className="text-sm text-red-500">{benefitsError}</p>}
               {(benefits !== null || appliedReward) && <p className="text-xs text-muted">{COINS_NOTE}</p>}
+              {settings?.loyaltySurprises && settings.loyaltySurprises.length > 0 && (
+                <div className="mt-2">
+                  <SurpriseInfo surprises={settings.loyaltySurprises} />
+                </div>
+              )}
             </section>
           )}
 

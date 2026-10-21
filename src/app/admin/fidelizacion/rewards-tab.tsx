@@ -115,7 +115,10 @@ export default function RewardsTab() {
                     </td>
                     <td className="px-4 py-3 text-neutral-700">
                       <b>{rewardBoth(r.rewardType, r.rewardValue)}</b>
-                      <span className="block text-xs text-neutral-400">{r.programName}</span>
+                      <span className="block text-xs text-neutral-400">
+                        {r.isSurprise ? "🎁 Sorpresa · " : ""}
+                        {r.programName}
+                      </span>
                     </td>
                     <td className="px-4 py-3">
                       <span className={"rounded-full px-2.5 py-0.5 text-xs font-semibold " + STATE_STYLES[r.state]}>

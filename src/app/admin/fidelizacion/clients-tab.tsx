@@ -278,7 +278,10 @@ export function ClientDetail({ customerId }: { customerId: string }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
                       <b>{rewardBoth(r.rewardType, r.rewardValue)}</b>{" "}
-                      <span className="text-neutral-500">· {r.programName}</span>
+                      <span className="text-neutral-500">
+                        · {r.surpriseId ? "🎁 " : ""}
+                        {r.programName}
+                      </span>
                     </span>
                     <span className="text-xs text-neutral-500">
                       {LOYALTY_REWARD_STATE_LABELS[r.state]}

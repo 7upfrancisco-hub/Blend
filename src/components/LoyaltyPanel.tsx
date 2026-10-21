@@ -5,7 +5,9 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import BlendCoin from "@/components/BlendCoin";
 import { fmtDay } from "@/lib/billing-shared";
 import LoyaltyBars, { type PanelProgram, type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
+import SurpriseInfo from "@/components/SurpriseInfo";
 import { type LoyaltyRewardDTO, rewardConditionsText, rewardShort } from "@/lib/loyalty-shared";
+import type { PublicSurpriseDTO } from "@/lib/loyalty-surprise-shared";
 import {
   clearLoyaltyIdentity,
   loadLoyaltyIdentity,
@@ -32,10 +34,13 @@ const inputClass =
 export default function LoyaltyPanel({
   tenantSlug,
   programs,
+  surprises = [],
   onClose,
 }: {
   tenantSlug: string;
   programs: PanelProgram[];
+  // Sorpresas activas del local (reglas y premios posibles).
+  surprises?: PublicSurpriseDTO[];
   onClose: () => void;
 }) {
   const [phone, setPhone] = useState("");
@@ -131,7 +136,7 @@ export default function LoyaltyPanel({
         {!data ? (
           <form onSubmit={submit} className="flex flex-col gap-3">
             <p className="text-sm text-muted">
-              Ingresá el teléfono y el email de tus pedidos para ver tu avance.
+              Ingresá el teléfono y el email de tus pedidos para ver tu avance y tus premios.
             </p>
             <input
               value={phone}
@@ -159,6 +164,11 @@ export default function LoyaltyPanel({
             >
               {loading ? "Verificando..." : "Ver mi avance"}
             </button>
+            {surprises.length > 0 && (
+              <div className="mt-2">
+                <SurpriseInfo surprises={surprises} />
+              </div>
+            )}
           </form>
         ) : (
           <div className="flex flex-col gap-5">
@@ -170,7 +180,11 @@ export default function LoyaltyPanel({
                       {r.rewardType === "FIXED" && <BlendCoin size={30} />}
                       {rewardShort(r.rewardType, r.rewardValue, true)}
                     </p>
-                    <p className="text-sm text-fg">¡Tenés este beneficio para usar! Lo aplicás al finalizar tu compra.</p>
+                    <p className="text-sm text-fg">
+                      {r.surpriseId
+                        ? "¡Ganaste este premio sorpresa! Lo aplicás al finalizar tu próxima compra."
+                        : "¡Tenés este beneficio para usar! Lo aplicás al finalizar tu compra."}
+                    </p>
                     <p className="mt-1 text-xs text-muted">
                       Vence el {fmtDay(r.expiresAt)}
                       {rewardConditionsText(r, true) && ` · ${rewardConditionsText(r, true)}`}
@@ -181,6 +195,8 @@ export default function LoyaltyPanel({
             )}
 
             <LoyaltyBars programs={programs} progress={data.progress} pending={data.pending} />
+
+            {surprises.length > 0 && <SurpriseInfo surprises={surprises} />}
 
             <button
               type="button"

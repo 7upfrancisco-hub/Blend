@@ -194,6 +194,7 @@ export async function listLoyaltyRewards(
       customerName: `${r.customer.firstName} ${r.customer.lastName}`.trim(),
       customerPhone: r.customer.phone,
       programName: r.programName,
+      isSurprise: r.surpriseId != null,
       rewardType: r.rewardType,
       rewardValue: r.rewardValue,
       issuedAt: r.issuedAt.toISOString(),

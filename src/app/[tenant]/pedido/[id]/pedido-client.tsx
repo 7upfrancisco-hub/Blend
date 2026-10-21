@@ -6,6 +6,7 @@ import { whatsappLink } from "@/lib/phone";
 import ThemeToggle from "@/components/ThemeToggle";
 import PushSubscribe from "@/components/PushSubscribe";
 import LoyaltyBars, { type PanelProgram, type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
+import OrderSurprise, { type OrderSurprises } from "@/components/OrderSurprise";
 import {
   formatCurrency,
   ORDER_STATUS_FLOW,
@@ -70,6 +71,7 @@ export default function PedidoClient({
     programs: PanelProgram[];
     progress: ProgressEntry[];
     pending: PendingEntry[];
+    surprises: OrderSurprises;
   } | null>(null);
   const orderStatus = order?.status;
   useEffect(() => {
@@ -80,22 +82,30 @@ export default function PedidoClient({
         programs?: PanelProgram[];
         progress?: ProgressEntry[];
         pending?: PendingEntry[];
+        surprises?: OrderSurprises;
       }>(`/api/${tenantSlug}/loyalty/order/${id}`)
         .then((r) => {
           if (cancelled) return;
           setLoyalty(
             r.enabled && r.programs
-              ? { programs: r.programs, progress: r.progress ?? [], pending: r.pending ?? [] }
+              ? {
+                  programs: r.programs,
+                  progress: r.progress ?? [],
+                  pending: r.pending ?? [],
+                  surprises: r.surprises ?? { results: [], pending: [] },
+                }
               : null
           );
         })
         .catch(() => {});
     fetchLoyalty();
-    // Al entregarse, los coins se suman un instante después de cambiar el estado.
-    const retry = orderStatus === "DELIVERED" ? setTimeout(fetchLoyalty, 4000) : undefined;
+    // Al entregarse, los coins se suman (y se sortean las sorpresas) un instante después de
+    // cambiar el estado: se vuelve a mirar un par de veces.
+    const retries =
+      orderStatus === "DELIVERED" ? [setTimeout(fetchLoyalty, 4000), setTimeout(fetchLoyalty, 12000)] : [];
     return () => {
       cancelled = true;
-      if (retry) clearTimeout(retry);
+      retries.forEach(clearTimeout);
     };
   }, [id, tenantSlug, orderStatus]);
   const [prepTimes, setPrepTimes] = useState({ delivery: 10, pickup: 10 });
@@ -373,6 +383,10 @@ export default function PedidoClient({
         </section>
 
         {loyalty && order.status !== "CANCELLED" && (
+          <OrderSurprise orderId={id} tenantSlug={tenantSlug} surprises={loyalty.surprises} />
+        )}
+
+        {loyalty && loyalty.programs.length > 0 && order.status !== "CANCELLED" && (
           <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm">
             <h2 className="font-semibold text-fg">Tu avance</h2>
             <LoyaltyBars programs={loyalty.programs} progress={loyalty.progress} pending={loyalty.pending} />

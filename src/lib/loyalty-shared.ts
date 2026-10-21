@@ -55,7 +55,9 @@ export interface LoyaltyProgramDTO {
 
 export interface LoyaltyRewardDTO {
   id: string;
-  programId: string;
+  // De un programa (por avance) o de una Sorpresa (por sorteo): uno de los dos.
+  programId: string | null;
+  surpriseId: string | null;
   programName: string;
   rewardType: LoyaltyRewardType;
   rewardValue: number;
