@@ -103,6 +103,29 @@ export function isOnAccentChoice(v: string | null | undefined): v is OnAccentCho
   return v === "white" || v === "black";
 }
 
+// Tema con el que arranca la carta del local (claro u oscuro). Lo elige el
+// local en Personalización; el cliente igual puede cambiarlo con el toggle.
+export type ThemeMode = "dark" | "light";
+export const THEME_MODES: ThemeMode[] = ["dark", "light"];
+export const DEFAULT_THEME_MODE: ThemeMode = "dark";
+export function isThemeMode(v: string | null | undefined): v is ThemeMode {
+  return v === "dark" || v === "light";
+}
+
+// Script que va en la carta del local y fija el tema ANTES de pintar: gana la
+// elección del cliente (localStorage `blend-theme`, la misma que escribe el
+// toggle luna/sol); si no hay ninguna, o el navegador bloquea el storage, rige
+// la del local. El valor se valida acá (solo "dark" o "light" llegan al texto
+// del script), por eso es seguro interpolarlo.
+export function storefrontThemeInitScript(localMode: string | null | undefined): string {
+  const mode = isThemeMode(localMode) ? localMode : DEFAULT_THEME_MODE;
+  return (
+    `try{var t=localStorage.getItem('blend-theme');` +
+    `document.documentElement.dataset.storeTheme=(t==='light'||t==='dark')?t:'${mode}'}` +
+    `catch(e){document.documentElement.dataset.storeTheme='${mode}'}`
+  );
+}
+
 export interface StorefrontThemeVars {
   "--s-accent-light": string;
   "--s-accent-dark": string;

@@ -749,6 +749,10 @@ model Settings {
   // una elección manual, no calculada — reemplaza el contraste automático
   // que sugiere src/lib/theme-color.ts cuando el local no tocó esto todavía.
   themeOnAccent           String    @default("white")
+  // Tema con el que ARRANCA la carta: "dark" (el de siempre) o "light". El
+  // cliente puede cambiarlo con el toggle luna/sol y esa elección suya (guardada
+  // en su navegador) gana sobre este valor.
+  themeMode               String    @default("dark")
   // 1:1 con Tenant. Nullable por ahora (ver nota de la Fase 26a arriba); el
   // día que haya más de un local, cada uno tiene su propia fila de Settings
   // (deja de ser singleton) identificada por este campo.

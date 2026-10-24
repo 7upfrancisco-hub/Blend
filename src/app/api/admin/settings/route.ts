@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isValidHex, isOnAccentChoice } from "@/lib/theme-color";
+import { isValidHex, isOnAccentChoice, isThemeMode } from "@/lib/theme-color";
 import { isStorefrontFontKey } from "@/lib/storefront-fonts";
 import { getUserRole, requireTenantId } from "@/lib/tenant";
 import { KITCHEN_SETTINGS_FIELDS } from "@/lib/permissions";
@@ -98,6 +98,7 @@ export async function GET(request: Request) {
     themeColor: "#c92a2a",
     themeFont: "inter",
     themeOnAccent: "white",
+    themeMode: "dark",
     updatedAt: new Date().toISOString(),
   });
 }
@@ -151,6 +152,11 @@ const settingsSchema = z.object({
     .string()
     .trim()
     .refine(isOnAccentChoice, "El color secundario es blanco o negro.")
+    .optional(),
+  themeMode: z
+    .string()
+    .trim()
+    .refine(isThemeMode, "El tema es claro u oscuro.")
     .optional(),
 });
 

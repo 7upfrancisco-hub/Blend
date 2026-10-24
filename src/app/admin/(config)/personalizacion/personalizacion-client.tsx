@@ -7,10 +7,14 @@ import IconCropper from "@/components/IconCropper";
 import ImageCropModal from "@/components/ImageCropModal";
 import {
   DEFAULT_THEME_COLOR,
+  DEFAULT_THEME_MODE,
   ON_ACCENT_CHOICES,
+  THEME_MODES,
   type OnAccentChoice,
+  type ThemeMode,
   deriveStorefrontTheme,
   isOnAccentChoice,
+  isThemeMode,
   isValidHex,
   suggestOnAccent,
 } from "@/lib/theme-color";
@@ -37,6 +41,7 @@ interface ThemeSettings {
   themeColor: string;
   themeFont: string;
   themeOnAccent: string;
+  themeMode: string;
 }
 
 const MAX_BANNERS = 8;
@@ -79,6 +84,7 @@ export default function PersonalizacionClient() {
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
   const [themeFont, setThemeFont] = useState(DEFAULT_STOREFRONT_FONT);
   const [themeOnAccent, setThemeOnAccent] = useState<OnAccentChoice>("white");
+  const [themeMode, setThemeMode] = useState<ThemeMode>(DEFAULT_THEME_MODE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -103,6 +109,7 @@ export default function PersonalizacionClient() {
         setThemeOnAccent(
           isOnAccentChoice(settings.themeOnAccent) ? settings.themeOnAccent : "white"
         );
+        setThemeMode(isThemeMode(settings.themeMode) ? settings.themeMode : DEFAULT_THEME_MODE);
       })
       .catch((err: ApiError) => setError(err.message))
       .finally(() => setLoading(false));
@@ -257,6 +264,7 @@ export default function PersonalizacionClient() {
           themeColor: isValidHex(themeColor) ? themeColor : undefined,
           themeFont,
           themeOnAccent,
+          themeMode,
         }),
       });
       setSuccess(true);
@@ -633,12 +641,66 @@ export default function PersonalizacionClient() {
               Sugerido para este color: {suggestedOnAccent === "white" ? "blanco" : "negro"}.
             </span>
           </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-medium text-neutral-700">
+              Tema con el que arranca la carta
+            </label>
+            <div className="flex gap-2">
+              {THEME_MODES.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setThemeMode(mode)}
+                  aria-pressed={themeMode === mode}
+                  className={
+                    "flex w-32 flex-col gap-2 rounded-lg border p-2 text-left transition " +
+                    (themeMode === mode
+                      ? "border-brand-600 ring-2 ring-brand-600/30"
+                      : "border-neutral-300 hover:border-neutral-400")
+                  }
+                >
+                  <span
+                    className="flex h-12 flex-col justify-center gap-1 rounded-md border px-2"
+                    style={
+                      mode === "dark"
+                        ? { backgroundColor: "#0c0c0e", borderColor: "#2d2d34" }
+                        : { backgroundColor: "#fafaf9", borderColor: "#e7e5e4" }
+                    }
+                  >
+                    <span
+                      className="h-1.5 w-10 rounded-full"
+                      style={{ backgroundColor: mode === "dark" ? "#f5f5f5" : "#1c1917" }}
+                    />
+                    <span
+                      className="h-1.5 w-6 rounded-full"
+                      style={{
+                        backgroundColor: isValidHex(themeColor) ? themeColor : DEFAULT_THEME_COLOR,
+                      }}
+                    />
+                  </span>
+                  <span className="text-sm font-medium text-neutral-700">
+                    {mode === "dark" ? "Oscuro" : "Claro"}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-neutral-400">
+              Es el tema que ve un cliente la primera vez. Después puede
+              cambiarlo con el ícono de luna/sol de la carta y se le recuerda
+              su elección.
+            </span>
+          </div>
         </div>
 
         {/* Preview: misma fórmula de color que el storefront real. */}
         <div
-          className="flex flex-wrap items-center gap-4 rounded-xl border border-neutral-200 p-4"
-          style={{ fontFamily: `"${previewFont.label}", sans-serif` }}
+          className="flex flex-wrap items-center gap-4 rounded-xl border p-4"
+          style={{
+            fontFamily: `"${previewFont.label}", sans-serif`,
+            backgroundColor: themeMode === "dark" ? "#0c0c0e" : "#fafaf9",
+            borderColor: themeMode === "dark" ? "#2d2d34" : "#e7e5e4",
+          }}
         >
           <div className="flex flex-col gap-1">
             <span
@@ -647,7 +709,10 @@ export default function PersonalizacionClient() {
             >
               {storeName || "Tu local"}
             </span>
-            <span className="text-sm text-neutral-500">
+            <span
+              className="text-sm"
+              style={{ color: themeMode === "dark" ? "#a1a1aa" : "#78716c" }}
+            >
               Así se ve tu color y tu tipografía en la carta.
             </span>
           </div>
