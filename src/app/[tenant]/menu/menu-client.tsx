@@ -14,6 +14,7 @@ import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
 import {
   formatCurrency,
   ORDER_TYPE_LABELS,
+  productFromPrice,
   type CategoryDTO,
   type ProductDTO,
   type OrderType,
@@ -640,6 +641,7 @@ function ProductCard({
 }) {
   const addLine = useCartStore((s) => s.addLine);
   const activeGroups = product.modifierGroups.filter((g) => g.active);
+  const { price: fromPrice, hasVariants } = productFromPrice(product);
 
   return (
     <div
@@ -662,7 +664,11 @@ function ProductCard({
       )}
       <div className="mt-2 flex items-center justify-between">
         <p className="text-sm">
-          {product.discountPrice != null ? (
+          {hasVariants ? (
+            <span className="font-semibold text-fg">
+              Desde {formatCurrency(fromPrice)}
+            </span>
+          ) : product.discountPrice != null ? (
             <>
               <span className="mr-2 text-muted line-through">
                 {formatCurrency(product.price)}
@@ -677,7 +683,7 @@ function ProductCard({
             </span>
           )}
         </p>
-        {!readOnly && activeGroups.length === 0 && (
+        {!readOnly && activeGroups.length === 0 && !hasVariants && (
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -709,6 +715,10 @@ function ProductDetailOverlay({
 }) {
   const addLine = useCartStore((s) => s.addLine);
   const activeGroups = product.modifierGroups.filter((g) => g.active);
+  const variants = (product.variants ?? []).filter((v) => v.active);
+  // Con variantes arranca elegida la primera (la más habitual); el cliente la cambia.
+  const [variantId, setVariantId] = useState<string | null>(variants[0]?.id ?? null);
+  const variant = variants.find((v) => v.id === variantId) ?? null;
   const [selection, setSelection] = useState<Record<string, string[]>>({});
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
@@ -727,12 +737,15 @@ function ProductDetailOverlay({
     });
   }
 
-  const canAdd = activeGroups.every((group) => {
-    const count = (selection[group.id] ?? []).length;
-    return count >= group.min && count <= group.max;
-  });
+  const canAdd =
+    (variants.length === 0 || variant !== null) &&
+    activeGroups.every((group) => {
+      const count = (selection[group.id] ?? []).length;
+      return count >= group.min && count <= group.max;
+    });
 
-  const unitPrice = product.discountPrice ?? product.price;
+  // Con variantes, el precio de la elegida reemplaza al del producto.
+  const unitPrice = variant ? variant.price : product.discountPrice ?? product.price;
   const optionsPrice = activeGroups.reduce((sum, group) => {
     const chosen = selection[group.id] ?? [];
     return (
@@ -744,12 +757,16 @@ function ProductDetailOverlay({
   }, 0);
 
   function handleAdd() {
-    const options = activeGroups.flatMap((group) => {
-      const chosen = selection[group.id] ?? [];
-      return group.options
-        .filter((o) => chosen.includes(o.id))
-        .map((o) => ({ optionId: o.id, name: o.title, price: o.price }));
-    });
+    const options = [
+      // La variante va como una opción de precio 0 (el precio ya está en la línea).
+      ...(variant ? [{ optionId: variant.id, name: variant.name, price: 0 }] : []),
+      ...activeGroups.flatMap((group) => {
+        const chosen = selection[group.id] ?? [];
+        return group.options
+          .filter((o) => chosen.includes(o.id))
+          .map((o) => ({ optionId: o.id, name: o.title, price: o.price }));
+      }),
+    ];
     addLine({
       productId: product.id,
       categoryId: product.categoryId,
@@ -795,9 +812,13 @@ function ProductDetailOverlay({
         {product.description && (
           <p className="mt-1 text-sm text-muted">{product.description}</p>
         )}
-        <p className="mt-2 font-semibold text-accent">
-          {formatCurrency(unitPrice)}
-        </p>
+        {(variants.length === 0 || readOnly) && (
+          <p className="mt-2 font-semibold text-accent">
+            {variants.length > 0
+              ? `Desde ${formatCurrency(productFromPrice(product).price)}`
+              : formatCurrency(unitPrice)}
+          </p>
+        )}
 
         {readOnly && (
           <>
@@ -811,6 +832,32 @@ function ProductDetailOverlay({
               Cerrar
             </button>
           </>
+        )}
+
+        {!readOnly && variants.length > 0 && (
+          <div className="mt-5">
+            <p className="mb-2 text-sm font-medium text-fg">
+              {product.variantLabel?.trim() || "Elegí una opción"}
+            </p>
+            <div className="flex flex-col gap-2">
+              {variants.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setVariantId(v.id)}
+                  className={
+                    "flex items-center justify-between rounded-lg border px-4 py-2 text-left text-sm transition " +
+                    (v.id === variantId
+                      ? "border-accent bg-accent/15 text-accent"
+                      : "border-line text-fg")
+                  }
+                >
+                  <span>{v.name}</span>
+                  <span className="font-semibold">{formatCurrency(v.price)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         {!readOnly && activeGroups.map((group) => (

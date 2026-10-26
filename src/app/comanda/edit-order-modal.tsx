@@ -2,7 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
-import { formatCurrency, type CategoryDTO, type OrderDTO, type ProductDTO } from "@/types";
+import {
+  formatCurrency,
+  productFromPrice,
+  type CategoryDTO,
+  type OrderDTO,
+  type ProductDTO,
+} from "@/types";
 import {
   MenuColumn,
   ProductOptionsPanel,
@@ -98,7 +104,7 @@ export default function EditOrderModal({
 
   function quickAdd(product: ProductDTO) {
     const activeGroups = product.modifierGroups.filter((g) => g.active);
-    if (activeGroups.length > 0) {
+    if (activeGroups.length > 0 || productFromPrice(product).hasVariants) {
       setDetailProduct(product);
       return;
     }

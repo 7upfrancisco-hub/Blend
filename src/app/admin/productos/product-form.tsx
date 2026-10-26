@@ -4,7 +4,7 @@ import { useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { uploadImage } from "@/lib/image";
 import ImageCropModal from "@/components/ImageCropModal";
-import type { ModifierGroupDTO } from "@/types";
+import type { ModifierGroupDTO, ProductVariantDTO } from "@/types";
 
 // Proporción fija de la foto de producto en toda la carta (tarjeta y
 // detalle) — el recorte al subir usa esta misma proporción, ver
@@ -29,6 +29,16 @@ export interface AdminProduct {
   availablePickup: boolean;
   categoryId: string;
   modifierGroups: ModifierGroupDTO[];
+  variants?: ProductVariantDTO[];
+  variantLabel?: string | null;
+}
+
+// Una variante en el formulario: el precio va como texto del casillero.
+interface VariantDraft {
+  id?: string;
+  name: string;
+  price: string;
+  active: boolean;
 }
 
 interface Props {
@@ -82,6 +92,17 @@ export default function ProductForm({
         ])
       )
   );
+  // Precios por variante (Simple / Doble / Triple). Sin filas, el producto tiene
+  // un solo precio como siempre.
+  const [variants, setVariants] = useState<VariantDraft[]>(() =>
+    (initial?.variants ?? []).map((v) => ({
+      id: v.id,
+      name: v.name,
+      price: String(v.price),
+      active: v.active,
+    }))
+  );
+  const [variantLabel, setVariantLabel] = useState(initial?.variantLabel ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -118,6 +139,20 @@ export default function ProductForm({
     );
   }
 
+  function updateVariant(index: number, patch: Partial<VariantDraft>) {
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, ...patch } : v)));
+  }
+
+  function moveVariant(index: number, direction: -1 | 1) {
+    setVariants((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
   function setLimit(groupId: string, field: "min" | "max", value: string) {
     // Solo dígitos: el casillero vacío significa "usar el del grupo".
     const clean = value.replace(/\D/g, "").slice(0, 2);
@@ -129,8 +164,23 @@ export default function ProductForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const numericPrice = Number(price);
-    if (!price.trim() || !Number.isFinite(numericPrice) || numericPrice <= 0) {
+    const hasVariants = variants.length > 0;
+    for (const v of variants) {
+      const n = Number(v.price);
+      if (!v.name.trim() || !v.price.trim() || !Number.isFinite(n) || n <= 0) {
+        setError("Cada variante necesita un nombre y un precio válido.");
+        return;
+      }
+    }
+    // Con variantes, el precio del producto es el de la más barata activa (lo
+    // calcula también el servidor).
+    const activePrices = variants.filter((v) => v.active).map((v) => Number(v.price));
+    if (hasVariants && activePrices.length === 0) {
+      setError("Dejá al menos una variante activa.");
+      return;
+    }
+    const numericPrice = hasVariants ? Math.min(...activePrices) : Number(price);
+    if (!hasVariants && (!price.trim() || !Number.isFinite(numericPrice) || numericPrice <= 0)) {
       setError("Ingresá un precio válido.");
       return;
     }
@@ -145,6 +195,13 @@ export default function ProductForm({
         available,
         availableDelivery,
         availablePickup,
+        variants: variants.map((v) => ({
+          id: v.id,
+          name: v.name.trim(),
+          price: Number(v.price),
+          active: v.active,
+        })),
+        variantLabel: hasVariants ? variantLabel.trim() || null : null,
         modifierGroupIds: selectedGroupIds,
         modifierLimits: selectedGroupIds.map((groupId) => {
           const l = limits[groupId];
@@ -160,7 +217,7 @@ export default function ProductForm({
           method: "PATCH",
           body: JSON.stringify({
             ...base,
-            discountPrice: discountPrice.trim() ? Number(discountPrice) : null,
+            discountPrice: !hasVariants && discountPrice.trim() ? Number(discountPrice) : null,
             imageUrl: imageUrl.trim() || null,
           }),
         });
@@ -169,7 +226,7 @@ export default function ProductForm({
           method: "POST",
           body: JSON.stringify({
             ...base,
-            discountPrice: discountPrice.trim() ? Number(discountPrice) : undefined,
+            discountPrice: !hasVariants && discountPrice.trim() ? Number(discountPrice) : undefined,
             imageUrl: imageUrl.trim() || undefined,
           }),
         });
@@ -231,6 +288,7 @@ export default function ProductForm({
         />
       </div>
 
+      {variants.length === 0 && (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium text-neutral-700">
@@ -260,6 +318,104 @@ export default function ProductForm({
             className="rounded-lg border border-neutral-300 px-4 py-2 focus:border-brand-500 focus:outline-none"
           />
         </div>
+      </div>
+      )}
+
+      <div className="rounded-lg border border-neutral-200 px-3 py-3">
+        <p className="text-sm font-medium text-neutral-700">Precios por variante</p>
+        <p className="mt-0.5 text-xs text-neutral-500">
+          Para productos con varios precios (simple / doble / triple, chico / grande). El
+          cliente elige una y su precio reemplaza al del producto; los adicionales se suman
+          encima. La carta muestra &quot;Desde&quot; el precio más bajo. Si no cargás
+          variantes, el producto tiene un solo precio.
+        </p>
+        {variants.length > 0 && (
+          <>
+            <div className="mt-3 flex flex-col gap-1">
+              <label className="text-xs font-medium text-neutral-600">
+                Título de la elección (opcional)
+              </label>
+              <input
+                value={variantLabel}
+                onChange={(e) => setVariantLabel(e.target.value.slice(0, 60))}
+                placeholder="Ej.: Cantidad de medallones"
+                className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+              />
+            </div>
+            <div className="mt-3 flex flex-col gap-2">
+              {variants.map((v, index) => (
+                <div key={v.id ?? `new-${index}`} className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={v.name}
+                    onChange={(e) => updateVariant(index, { name: e.target.value.slice(0, 40) })}
+                    placeholder="Nombre (Simple, Doble...)"
+                    className="min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    step="1"
+                    value={v.price}
+                    onChange={(e) => updateVariant(index, { price: e.target.value })}
+                    onFocus={(e) => e.target.select()}
+                    placeholder="Precio"
+                    className="w-28 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+                  />
+                  <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+                    <input
+                      type="checkbox"
+                      checked={v.active}
+                      onChange={(e) => updateVariant(index, { active: e.target.checked })}
+                    />
+                    Activa
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => moveVariant(index, -1)}
+                    disabled={index === 0}
+                    aria-label="Subir"
+                    className="rounded border border-neutral-300 px-1.5 text-sm text-neutral-600 disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveVariant(index, 1)}
+                    disabled={index === variants.length - 1}
+                    aria-label="Bajar"
+                    className="rounded border border-neutral-300 px-1.5 text-sm text-neutral-600 disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVariants((prev) => prev.filter((_, i) => i !== index))}
+                    className="text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            setVariants((prev) => [
+              ...prev,
+              {
+                name: "",
+                // La primera variante arranca con el precio que ya tenía el producto.
+                price: prev.length === 0 ? price : "",
+                active: true,
+              },
+            ])
+          }
+          disabled={variants.length >= 12}
+          className="mt-3 w-fit rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+        >
+          + Agregar variante
+        </button>
       </div>
 
       <div className="flex flex-col gap-2">

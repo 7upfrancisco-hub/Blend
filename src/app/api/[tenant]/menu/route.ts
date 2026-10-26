@@ -34,6 +34,8 @@ export async function GET(
               },
             },
           },
+          // Solo las variantes que se pueden elegir.
+          variants: { where: { active: true }, orderBy: { order: "asc" } },
         },
       },
     },

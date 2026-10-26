@@ -87,6 +87,26 @@ export interface CartLine {
   options?: CartLineOption[];
 }
 
+// Variante de precio de un producto (Simple / Doble / Triple): el cliente elige
+// una y su precio reemplaza al del producto.
+export interface ProductVariantDTO {
+  id: string;
+  name: string;
+  price: number;
+  active: boolean;
+}
+
+// Precio "desde" de un producto: el de la variante más barata si tiene variantes.
+export function productFromPrice(product: {
+  price: number;
+  variants?: { price: number; active: boolean }[];
+}): { price: number; hasVariants: boolean } {
+  const prices = (product.variants ?? []).filter((v) => v.active).map((v) => v.price);
+  return prices.length > 0
+    ? { price: Math.min(...prices), hasVariants: true }
+    : { price: product.price, hasVariants: false };
+}
+
 export interface ProductDTO {
   id: string;
   name: string;
@@ -99,6 +119,9 @@ export interface ProductDTO {
   availablePickup: boolean;
   categoryId: string;
   modifierGroups: ModifierGroupDTO[];
+  // Opcional: respuestas viejas (carta en caché) no lo traen.
+  variants?: ProductVariantDTO[];
+  variantLabel?: string | null;
 }
 
 export interface CategoryDTO {

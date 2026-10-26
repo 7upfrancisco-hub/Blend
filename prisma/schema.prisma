@@ -195,6 +195,12 @@ model Product {
   category           Category               @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   categoryId         String
   modifierGroups     ProductModifierGroup[]
+  // Precios por variante (Simple / Doble / Triple). Sin variantes, el producto
+  // tiene un solo precio como siempre. Con variantes, `price` guarda el más
+  // barato (la carta muestra "Desde") y `discountPrice` no se usa.
+  variants           ProductVariant[]
+  // Título de la elección de variante en la carta ("Cantidad de medallones").
+  variantLabel       String?
   recipeLines        RecipeLine[]
   orderItems         OrderItem[]
   tenant             Tenant?                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -204,6 +210,25 @@ model Product {
   discountsAsReward  Discount[]             @relation("DiscountReward")
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
+}
+
+// Variante de precio de un producto: el cliente elige una (obligatoria) y su
+// precio reemplaza al del producto; los adicionales se suman encima. En el
+// pedido viaja como una opción más de precio 0 (optionId = id de la variante),
+// así que ticket, comanda y mensajes la muestran sin cambios.
+model ProductVariant {
+  id        String   @id @default(cuid())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  name      String
+  price     Float
+  order     Int      @default(0)
+  // Desactivada = no se puede elegir (p. ej. se agotó el triple).
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId])
 }
 
 // Zona de envío de un local: tarifa propia y, opcionalmente, un área que

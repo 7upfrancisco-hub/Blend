@@ -3,6 +3,12 @@ import { z } from "zod";
 import { isForeignKeyViolation, prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
 import { modifierLimitsSchema, productLimitsError } from "@/lib/modifier-limits";
+import {
+  cheapestVariantPrice,
+  variantLabelSchema,
+  variantsError,
+  variantsSchema,
+} from "@/lib/product-variants";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +35,10 @@ const updateProductSchema = z.object({
   // Mínimo/máximo propios de este producto por grupo (null = el del grupo).
   // Si no se manda, se conservan los que ya tenía.
   modifierLimits: modifierLimitsSchema,
+  // Precios por variante. Si no se manda, se conservan las que tiene; [] las
+  // quita todas (el producto vuelve a tener un solo precio).
+  variants: variantsSchema,
+  variantLabel: variantLabelSchema,
 });
 
 export async function PATCH(
@@ -57,10 +67,25 @@ export async function PATCH(
     );
   }
 
+  const existingVariants = await prisma.productVariant.findMany({
+    where: { productId: params.id },
+    select: { id: true, price: true, active: true },
+  });
+  if (body.variants) {
+    const variantProblem = variantsError(body.variants);
+    if (variantProblem) {
+      return NextResponse.json({ error: variantProblem }, { status: 400 });
+    }
+  }
+  // Con variantes, el precio del producto es el de la más barata y el descuento
+  // no se usa (cada variante tiene su precio).
+  const effectiveVariants = body.variants ?? existingVariants;
+  const hasVariants = effectiveVariants.length > 0;
+
   const effectivePrice = body.price ?? existing.price;
   const effectiveDiscount =
     body.discountPrice === undefined ? existing.discountPrice : body.discountPrice;
-  if (effectiveDiscount !== null && effectiveDiscount >= effectivePrice) {
+  if (!hasVariants && effectiveDiscount !== null && effectiveDiscount >= effectivePrice) {
     return NextResponse.json(
       { error: "El precio con descuento debe ser menor al precio normal." },
       { status: 400 }
@@ -119,13 +144,57 @@ export async function PATCH(
     }
   }
 
-  const { modifierGroupIds: _ignored, modifierLimits: _ignoredLimits, ...scalars } = body;
+  const {
+    modifierGroupIds: _ignored,
+    modifierLimits: _ignoredLimits,
+    variants: _ignoredVariants,
+    variantLabel,
+    ...scalars
+  } = body;
+  const data = hasVariants
+    ? {
+        ...scalars,
+        price: cheapestVariantPrice(effectiveVariants) ?? existing.price,
+        discountPrice: null,
+        variantLabel: variantLabel === undefined ? existing.variantLabel : variantLabel || null,
+      }
+    : { ...scalars, variantLabel: null };
 
   const product = await prisma.$transaction(async (tx) => {
     const updated = await tx.product.update({
       where: { id: params.id },
-      data: scalars,
+      data,
     });
+
+    if (body.variants) {
+      // Las que ya existían se actualizan (conservan su id); las nuevas se crean y
+      // las que ya no vienen se borran.
+      const knownIds = new Set(existingVariants.map((v) => v.id));
+      const keptIds = new Set(
+        body.variants.map((v) => v.id).filter((id): id is string => !!id && knownIds.has(id))
+      );
+      await tx.productVariant.deleteMany({
+        where: { productId: params.id, id: { notIn: [...keptIds] } },
+      });
+      for (const [index, v] of body.variants.entries()) {
+        if (v.id && keptIds.has(v.id)) {
+          await tx.productVariant.update({
+            where: { id: v.id },
+            data: { name: v.name, price: v.price, active: v.active, order: index },
+          });
+        } else {
+          await tx.productVariant.create({
+            data: {
+              productId: params.id,
+              name: v.name,
+              price: v.price,
+              active: v.active,
+              order: index,
+            },
+          });
+        }
+      }
+    }
 
     if (groupIds) {
       await tx.productModifierGroup.deleteMany({

@@ -129,6 +129,7 @@ export async function resolveItems(
       modifierGroups: {
         include: { group: { include: { options: true } } },
       },
+      variants: true,
     },
   });
 
@@ -159,7 +160,22 @@ export async function resolveItems(
       };
     }
 
-    const selectedIds = new Set(item.optionIds ?? []);
+    // La variante elegida (Simple / Doble / Triple) viaja en `optionIds` junto con
+    // los adicionales: se separa acá. Un producto con variantes pide exactamente
+    // una, activa; uno sin variantes no admite ninguna.
+    const variantIds = new Set(product.variants.map((v) => v.id));
+    const chosenVariants = (item.optionIds ?? []).filter((id) => variantIds.has(id));
+    if (product.variants.length > 0) {
+      const variant = product.variants.find((v) => v.id === chosenVariants[0]);
+      if (chosenVariants.length !== 1 || !variant?.active) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Elegí una opción válida para ${product.name}.`,
+        };
+      }
+    }
+    const selectedIds = new Set((item.optionIds ?? []).filter((id) => !variantIds.has(id)));
     const allOptions = product.modifierGroups.flatMap((pmg) => pmg.group.options);
     const validOptionIds = new Set(allOptions.map((o) => o.id));
     // Un adicional que el local desactivó (ej. se quedaron sin stock) no se
@@ -205,8 +221,14 @@ export async function resolveItems(
   const pricingLines: PricingLine[] = [];
   const create: Prisma.OrderItemUncheckedCreateWithoutOrderInput[] = items.map((item) => {
     const product = productMap.get(item.productId)!;
-    const unitPrice = product.discountPrice ?? product.price;
-    const chosenOptions = optionsFor(item.productId, item.optionIds);
+    // Con variantes, el precio de la elegida reemplaza al del producto (el
+    // descuento del producto no aplica).
+    const variant = product.variants.find((v) => (item.optionIds ?? []).includes(v.id));
+    const unitPrice = variant ? variant.price : product.discountPrice ?? product.price;
+    const chosenOptions = optionsFor(
+      item.productId,
+      (item.optionIds ?? []).filter((id) => id !== variant?.id)
+    );
     const optionsPrice = chosenOptions.reduce((s, o) => s + o.price, 0);
     itemsTotal += (unitPrice + optionsPrice) * item.quantity;
     pricingLines.push({
@@ -223,7 +245,12 @@ export async function resolveItems(
       quantity: item.quantity,
       notes: item.notes,
       options: {
-        create: chosenOptions.map((o) => ({ optionId: o.id, name: o.title, price: o.price })),
+        create: [
+          // La variante queda como una opción de precio 0 (el precio ya está en
+          // `price`): así se ve en el ticket, la comanda y los mensajes.
+          ...(variant ? [{ optionId: variant.id, name: variant.name, price: 0 }] : []),
+          ...chosenOptions.map((o) => ({ optionId: o.id, name: o.title, price: o.price })),
+        ],
       },
     };
   });

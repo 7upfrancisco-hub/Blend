@@ -5,6 +5,7 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import {
   formatCurrency,
   ORDER_TYPE_LABELS,
+  productFromPrice,
   type CategoryDTO,
   type OrderDTO,
   type OrderType,
@@ -96,7 +97,7 @@ export default function NewOrderModal({
 
   function quickAdd(product: ProductDTO) {
     const activeGroups = product.modifierGroups.filter((g) => g.active);
-    if (activeGroups.length > 0) {
+    if (activeGroups.length > 0 || productFromPrice(product).hasVariants) {
       setDetailProduct(product);
       return;
     }

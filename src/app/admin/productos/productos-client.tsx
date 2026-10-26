@@ -198,7 +198,14 @@ export default function ProductosClient() {
                         )}
                       </p>
                       <p className="text-sm text-neutral-500">
-                        {product.discountPrice != null ? (
+                        {product.variants && product.variants.length > 0 ? (
+                          product.variants
+                            .map(
+                              (v) =>
+                                `${v.name} ${formatCurrency(v.price)}${v.active ? "" : " (inactiva)"}`
+                            )
+                            .join(" · ")
+                        ) : product.discountPrice != null ? (
                           <>
                             <span className="mr-2 line-through">
                               {formatCurrency(product.price)}

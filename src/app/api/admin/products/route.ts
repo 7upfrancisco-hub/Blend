@@ -3,6 +3,12 @@ import { flattenProductGroups, modifierLimitsSchema, productLimitsError } from "
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireTenantId } from "@/lib/tenant";
+import {
+  cheapestVariantPrice,
+  variantLabelSchema,
+  variantsError,
+  variantsSchema,
+} from "@/lib/product-variants";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +33,7 @@ export async function GET(request: Request) {
         orderBy: { order: "asc" },
         include: { group: { include: { options: true } } },
       },
+      variants: { orderBy: { order: "asc" } },
     },
   });
 
@@ -55,10 +62,16 @@ const productSchema = z
     modifierGroupIds: z.array(z.string()).default([]),
     // Mínimo/máximo propios de este producto por grupo (null = el del grupo).
     modifierLimits: modifierLimitsSchema,
+    // Precios por variante (Simple / Doble / Triple). Con variantes, el precio
+    // del producto se calcula (la más barata) y el descuento no se usa.
+    variants: variantsSchema,
+    variantLabel: variantLabelSchema,
   })
   .refine(
     (data) =>
-      data.discountPrice === undefined || data.discountPrice < data.price,
+      !data.variants?.length ||
+      data.discountPrice === undefined ||
+      data.discountPrice < data.price,
     {
       message: "El precio con descuento debe ser menor al precio normal.",
       path: ["discountPrice"],
@@ -75,6 +88,12 @@ export async function POST(request: Request) {
     );
   }
   const body = parsed.data;
+
+  const variants = body.variants ?? [];
+  const variantProblem = variantsError(variants);
+  if (variantProblem) {
+    return NextResponse.json({ error: variantProblem }, { status: 400 });
+  }
 
   const category = await prisma.category.findFirst({
     where: { id: body.categoryId, tenantId },
@@ -116,8 +135,9 @@ export async function POST(request: Request) {
     data: {
       name: body.name,
       description: body.description,
-      price: body.price,
-      discountPrice: body.discountPrice,
+      price: cheapestVariantPrice(variants) ?? body.price,
+      discountPrice: variants.length > 0 ? null : body.discountPrice,
+      variantLabel: variants.length > 0 ? body.variantLabel || null : null,
       imageUrl: body.imageUrl,
       categoryId: body.categoryId,
       order,
@@ -131,6 +151,14 @@ export async function POST(request: Request) {
           order: index,
           minOverride: limitFor.get(groupId)?.min ?? null,
           maxOverride: limitFor.get(groupId)?.max ?? null,
+        })),
+      },
+      variants: {
+        create: variants.map((v, index) => ({
+          name: v.name,
+          price: v.price,
+          active: v.active,
+          order: index,
         })),
       },
     },

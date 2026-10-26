@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   formatCurrency,
+  productFromPrice,
   type CategoryDTO,
   type ProductDTO,
 } from "@/types";
@@ -75,8 +76,9 @@ export function MenuColumn({
       </div>
       <div className="flex flex-col gap-1.5">
         {active?.products.map((p) => {
-          const price = p.discountPrice ?? p.price;
-          const hasGroups = p.modifierGroups.some((g) => g.active);
+          const from = productFromPrice(p);
+          const price = from.hasVariants ? from.price : p.discountPrice ?? p.price;
+          const hasGroups = from.hasVariants || p.modifierGroups.some((g) => g.active);
           return (
             <button
               key={p.id}
@@ -92,6 +94,7 @@ export function MenuColumn({
                 )}
               </span>
               <span className="shrink-0 font-medium text-neutral-500">
+                {from.hasVariants && "Desde "}
                 {formatCurrency(price)}
               </span>
             </button>
@@ -118,6 +121,10 @@ export function ProductOptionsPanel({
   onAdd: (line: Omit<DraftLine, "key">) => void;
 }) {
   const activeGroups = product.modifierGroups.filter((g) => g.active);
+  const variants = (product.variants ?? []).filter((v) => v.active);
+  // Con variantes arranca elegida la primera; quien carga el pedido la cambia.
+  const [variantId, setVariantId] = useState<string | null>(variants[0]?.id ?? null);
+  const variant = variants.find((v) => v.id === variantId) ?? null;
   const [selection, setSelection] = useState<Record<string, string[]>>({});
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
@@ -134,12 +141,15 @@ export function ProductOptionsPanel({
     });
   }
 
-  const canAdd = activeGroups.every((g) => {
-    const count = (selection[g.id] ?? []).length;
-    return count >= g.min && count <= g.max;
-  });
+  const canAdd =
+    (variants.length === 0 || variant !== null) &&
+    activeGroups.every((g) => {
+      const count = (selection[g.id] ?? []).length;
+      return count >= g.min && count <= g.max;
+    });
 
-  const unitPrice = product.discountPrice ?? product.price;
+  // Con variantes, el precio de la elegida reemplaza al del producto.
+  const unitPrice = variant ? variant.price : product.discountPrice ?? product.price;
   const optionsPrice = activeGroups.reduce((sum, g) => {
     const chosen = selection[g.id] ?? [];
     return (
@@ -151,12 +161,16 @@ export function ProductOptionsPanel({
   }, 0);
 
   function handleAdd() {
-    const options = activeGroups.flatMap((g) => {
-      const chosen = selection[g.id] ?? [];
-      return g.options
-        .filter((o) => chosen.includes(o.id))
-        .map((o) => ({ optionId: o.id, name: o.title, price: o.price }));
-    });
+    const options = [
+      // La variante va como una opción de precio 0 (el precio ya está en la línea).
+      ...(variant ? [{ optionId: variant.id, name: variant.name, price: 0 }] : []),
+      ...activeGroups.flatMap((g) => {
+        const chosen = selection[g.id] ?? [];
+        return g.options
+          .filter((o) => chosen.includes(o.id))
+          .map((o) => ({ optionId: o.id, name: o.title, price: o.price }));
+      }),
+    ];
     onAdd({
       productId: product.id,
       name: product.name,
@@ -171,9 +185,37 @@ export function ProductOptionsPanel({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
       <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
         <h3 className="text-base font-bold text-neutral-900">{product.name}</h3>
-        <p className="mt-1 text-sm font-semibold text-brand-600">
-          {formatCurrency(unitPrice)}
-        </p>
+        {variants.length === 0 && (
+          <p className="mt-1 text-sm font-semibold text-brand-600">
+            {formatCurrency(unitPrice)}
+          </p>
+        )}
+
+        {variants.length > 0 && (
+          <div className="mt-4">
+            <p className="mb-2 text-sm font-medium text-neutral-800">
+              {product.variantLabel?.trim() || "Elegí una opción"}
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {variants.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setVariantId(v.id)}
+                  className={
+                    "flex items-center justify-between rounded-lg border px-3 py-2 text-left text-sm " +
+                    (v.id === variantId
+                      ? "border-brand-500 bg-brand-50 text-brand-700"
+                      : "border-neutral-200 text-neutral-700")
+                  }
+                >
+                  <span>{v.name}</span>
+                  <span className="font-semibold">{formatCurrency(v.price)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {activeGroups.map((group) => (
           <div key={group.id} className="mt-4">
