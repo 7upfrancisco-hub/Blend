@@ -20,62 +20,65 @@ datasource db {
 // comportamiento.
 
 model Tenant {
-  id                String              @id @default(cuid())
+  id                     String                       @id @default(cuid())
   // Identificador en la URL (ej. "rowlys" en blend.app/rowlys/menu). Solo
   // minúsculas/números/guiones, se valida en la capa de alta (super-admin).
-  slug              String              @unique
-  name              String
-  active            Boolean             @default(true)
-  settings          Settings?
-  users             User[]
-  categories        Category[]
-  products          Product[]
-  modifierGroups    ModifierGroup[]
-  customers         Customer[]
-  orders            Order[]
-  drivers           Driver[]
-  coupons           Coupon[]
-  discounts         Discount[]
-  deliveryZones     DeliveryZone[]
+  slug                   String                       @unique
+  name                   String
+  active                 Boolean                      @default(true)
+  settings               Settings?
+  users                  User[]
+  categories             Category[]
+  products               Product[]
+  modifierGroups         ModifierGroup[]
+  customers              Customer[]
+  orders                 Order[]
+  drivers                Driver[]
+  coupons                Coupon[]
+  discounts              Discount[]
+  deliveryZones          DeliveryZone[]
   // Facturación de Blend al local (Fase 33). null = sin facturación. Si tiene
   // fecha, siempre es el día 1 de un mes (00:00 AR): se factura por meses
   // completos desde ese mes; si es futura, hasta entonces es prueba gratuita.
-  billingStartsAt   DateTime?
+  billingStartsAt        DateTime?
   // Escala propia del local; si no tiene ninguna fila, usa la general.
-  billingTiers      BillingTier[]
-  invoices          Invoice[]
+  billingTiers           BillingTier[]
+  invoices               Invoice[]
   // Integraciones pagas pedidas/activas de este local (Fase 34).
-  integrations      TenantIntegration[]
+  integrations           TenantIntegration[]
   // Programas de fidelización del local (Fase 35).
-  loyaltyPrograms   LoyaltyProgram[]
+  loyaltyPrograms        LoyaltyProgram[]
   // Sorpresas de fidelización (premios al azar entre los pedidos entregados).
-  loyaltySurprises  LoyaltySurprise[]
+  loyaltySurprises       LoyaltySurprise[]
   // Mensajería con Blend: avisos dirigidos a este local y chat con el asistente.
-  announcements     Announcement[]
-  supportMessages   SupportMessage[]
+  announcements          Announcement[]
+  supportMessages        SupportMessage[]
   // Roles y permisos: registro de quién hizo qué (pedidos, usuarios, configuración).
-  auditLogs         AuditLog[]
+  auditLogs              AuditLog[]
   // Stock (insumos y sus movimientos).
-  stockItems        StockItem[]
-  stockMovements    StockMovement[]
-  recipeLines       RecipeLine[]
-  optionRecipeLines OptionRecipeLine[]
+  stockItems             StockItem[]
+  stockMovements         StockMovement[]
+  recipeLines            RecipeLine[]
+  optionRecipeLines      OptionRecipeLine[]
   // Blend Marketing: consentimiento de los clientes para recibir promociones.
-  marketingConsents MarketingConsent[]
+  marketingConsents      MarketingConsent[]
   marketingConsentEvents MarketingConsentEvent[]
   // Blend Marketing: audiencias guardadas y registro de lo que se hizo.
-  marketingSegments MarketingSegment[]
-  marketingAuditLogs MarketingAuditLog[]
-  marketingTemplates MarketingTemplate[]
-  marketingCampaigns MarketingCampaign[]
-  marketingRecipients MarketingCampaignRecipient[]
-  marketingMessages MarketingMessage[]
+  marketingSegments      MarketingSegment[]
+  marketingAuditLogs     MarketingAuditLog[]
+  marketingTemplates     MarketingTemplate[]
+  marketingCampaigns     MarketingCampaign[]
+  marketingRecipients    MarketingCampaignRecipient[]
+  marketingMessages      MarketingMessage[]
+  // Factura electrónica (ARCA): datos fiscales del local y comprobantes emitidos.
+  fiscalProfile          FiscalProfile?
+  fiscalInvoices         FiscalInvoice[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
-  lastOrderNumber   Int                 @default(0)
-  lastOrderPeriod   String              @default("")
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  lastOrderNumber        Int                          @default(0)
+  lastOrderPeriod        String                       @default("")
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
 }
 
 // Aviso de Blend para los locales (la campanita del header de la comanda y del
@@ -338,29 +341,29 @@ enum PaymentStatus {
 // (normalizeArPhone). Los datos de contacto también quedan copiados en cada
 // Order (snapshot histórico); acá se guarda la versión "actual" del cliente.
 model Customer {
-  id                  String               @id @default(cuid())
+  id                     String                       @id @default(cuid())
   // Teléfono normalizado, formato 549XXXXXXXXXX (sin "+"). Clave de dedup
   // por tenant (Fase 26b-3): dos locales distintos pueden tener cada uno
   // "su" cliente con el mismo teléfono sin pisarse.
-  phone               String
-  firstName           String
-  lastName            String               @default("")
-  email               String?
-  orders              Order[]
-  tenant              Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tenantId            String?
+  phone                  String
+  firstName              String
+  lastName               String                       @default("")
+  email                  String?
+  orders                 Order[]
+  tenant                 Tenant?                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId               String?
   // Código único del cliente para Fidelización (Fase 35): junto con el teléfono
   // le da acceso a "Mis beneficios". Se genera la primera vez que hace falta.
-  loyaltyCode         String?
-  loyaltyProgress     LoyaltyProgress[]
-  loyaltyRewards      LoyaltyReward[]
-  loyaltyTransactions LoyaltyTransaction[]
-  marketingConsents MarketingConsent[]
+  loyaltyCode            String?
+  loyaltyProgress        LoyaltyProgress[]
+  loyaltyRewards         LoyaltyReward[]
+  loyaltyTransactions    LoyaltyTransaction[]
+  marketingConsents      MarketingConsent[]
   marketingConsentEvents MarketingConsentEvent[]
-  marketingRecipients MarketingCampaignRecipient[]
+  marketingRecipients    MarketingCampaignRecipient[]
   // ~ fecha del primer pedido del cliente.
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
 
   @@unique([tenantId, phone])
   @@unique([tenantId, loyaltyCode])
@@ -436,6 +439,9 @@ model Order {
   // ESTE pedido (Fase 30) — no del cliente en general, así no hace falta
   // cuenta ni manejar consentimiento entre pedidos distintos.
   pushSubscriptions    PushSubscription[]
+  // Comprobantes electrónicos de ARCA emitidos por este pedido (factura y, si se
+  // anuló, su nota de crédito).
+  fiscalInvoices       FiscalInvoice[]
   tenant               Tenant?               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId             String?
   createdAt            DateTime              @default(now())
@@ -481,31 +487,31 @@ enum CouponDiscountType {
 // es la Fase 28b (aplicar el cupón en el checkout), esta fase es solo el
 // CRUD del panel.
 model Coupon {
-  id            String             @id @default(cuid())
+  id                String                      @id @default(cuid())
   // Código del cupón, único por tenant (Fase 26b-3): dos locales distintos
   // pueden tener cada uno un cupón "BIENVENIDA" sin pisarse.
-  code          String
-  discountType  CouponDiscountType
+  code              String
+  discountType      CouponDiscountType
   // Porcentaje (1-100) si discountType=PERCENT, o monto fijo en $ si FIXED.
-  discountValue Float
-  budgetCap     Float?
-  active        Boolean            @default(true)
-  expiresAt     DateTime?
-  redemptions   CouponRedemption[]
+  discountValue     Float
+  budgetCap         Float?
+  active            Boolean                     @default(true)
+  expiresAt         DateTime?
+  redemptions       CouponRedemption[]
   // Cupón emitido por una campaña de Blend Marketing (null = cupón común del local). Los
   // cupones de campaña son personales (`lockedPhone`), no aparecen en la lista de Cupones del
   // panel y dejan de valer si la campaña se cancela.
-  campaign      MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  campaignId    String?
+  campaign          MarketingCampaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  campaignId        String?
   // Solo el cliente con este teléfono (normalizado) puede usarlo.
-  lockedPhone   String?
+  lockedPhone       String?
   // Compra mínima (en productos, ya con descuentos automáticos) para poder usarlo.
-  minPurchase   Float?
+  minPurchase       Float?
   campaignRecipient MarketingCampaignRecipient?
-  tenant        Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tenantId      String?
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  tenant            Tenant?                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId          String?
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
 
   @@unique([tenantId, code])
   @@index([campaignId])
@@ -1070,8 +1076,8 @@ enum LoyaltySurpriseOutcome {
 }
 
 model LoyaltySurprise {
-  id             String               @id @default(cuid())
-  tenant         Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id             String                 @id @default(cuid())
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId       String
   name           String
   mode           LoyaltySurpriseMode
@@ -1080,7 +1086,7 @@ model LoyaltySurprise {
   // CHANCE: probabilidad de cada pedido (0,01 a 100).
   chancePercent  Float?
   // Compra mínima (productos, sin envío) para participar.
-  minPurchase    Float                @default(0)
+  minPurchase    Float                  @default(0)
   // Canales que participan (vacío = retiro y envío) y días de la semana en que se hizo el
   // pedido (0 = domingo ... 6 = sábado, horario de Argentina; vacío = todos).
   orderTypes     OrderType[]
@@ -1089,25 +1095,25 @@ model LoyaltySurprise {
   // según el peso.
   prizes         Json
   // Condiciones del beneficio que se emite (mismas que un programa).
-  minRedeem      Float                @default(0)
-  validDays      Int                  @default(30)
+  minRedeem      Float                  @default(0)
+  validDays      Int                    @default(30)
   enabledDays    Int[]
   // Topes: premios en total y por cliente (null = sin tope).
   maxRewards     Int?
   maxPerCustomer Int?
   // Bases y condiciones que ve el cliente.
   terms          String?
-  status         LoyaltyProgramStatus @default(ACTIVE)
+  status         LoyaltyProgramStatus   @default(ACTIVE)
   // Solo participan los pedidos hechos entre estas fechas (y entregados con la sorpresa activa).
-  startsAt       DateTime             @default(now())
+  startsAt       DateTime               @default(now())
   endsAt         DateTime?
   // Pedidos que participaron: es el cursor de los bloques (se actualiza con la fila bloqueada).
-  entriesCount   Int                  @default(0)
+  entriesCount   Int                    @default(0)
   entries        LoyaltySurpriseEntry[]
   blocks         LoyaltySurpriseBlock[]
   rewards        LoyaltyReward[]
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
 
   @@index([tenantId, status])
 }
@@ -1252,8 +1258,8 @@ model MarketingConsentEvent {
 // lista de clientes; la lista se calcula con los datos de cada momento. El nombre es
 // único por local.
 model MarketingSegment {
-  id          String   @id @default(cuid())
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  id          String              @id @default(cuid())
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   tenantId    String
   name        String
   description String?
@@ -1261,8 +1267,8 @@ model MarketingSegment {
   createdBy   String?
   updatedBy   String?
   campaigns   MarketingCampaign[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
   @@unique([tenantId, name])
 }
@@ -1336,43 +1342,43 @@ model MarketingTemplate {
 }
 
 model MarketingCampaign {
-  id              String                  @id @default(cuid())
-  tenant          Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  tenantId        String
+  id                String                       @id @default(cuid())
+  tenant            Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId          String
   // Nombre interno (el cliente no lo ve). Único por local.
-  name            String
-  goal            MarketingCampaignGoal
-  status          MarketingCampaignStatus @default(DRAFT)
-  channel         MarketingChannel
+  name              String
+  goal              MarketingCampaignGoal
+  status            MarketingCampaignStatus      @default(DRAFT)
+  channel           MarketingChannel
   // Audiencia principal y audiencias que se EXCLUYEN. Si se borra la audiencia, la campaña
   // queda sin audiencia (no se puede borrar una audiencia en uso por una campaña activa).
-  segment         MarketingSegment?       @relation(fields: [segmentId], references: [id], onDelete: SetNull)
-  segmentId       String?
+  segment           MarketingSegment?            @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+  segmentId         String?
   excludeSegmentIds String[]
   // Contenido propio de la campaña (se copia de una plantilla, no se enlaza).
-  subject         String?
-  body            String
+  subject           String?
+  body              String
   // Oferta opcional. El cupón real se emite recién al enviar (todavía no existe envío).
-  offerType       MarketingOfferType      @default(NONE)
-  offerValue      Float?
-  offerMinPurchase Float?
-  offerValidDays  Int?
+  offerType         MarketingOfferType           @default(NONE)
+  offerValue        Float?
+  offerMinPurchase  Float?
+  offerValidDays    Int?
   // Tope de plata en descuentos para toda la campaña.
-  budgetCap       Float?
-  cancelReason    String?
+  budgetCap         Float?
+  cancelReason      String?
   // Envío programado: no sale antes de esta fecha. null = sale apenas se confirma (o en la próxima
   // corrida automática, si se corta por horario o por el tope diario).
-  scheduledAt     DateTime?
+  scheduledAt       DateTime?
   // Cuándo se congelaron los destinatarios (al confirmar) y cuándo terminó el envío.
-  frozenAt        DateTime?
-  finishedAt      DateTime?
-  recipients      MarketingCampaignRecipient[]
-  messages        MarketingMessage[]
-  coupons         Coupon[]
-  createdBy       String?
-  updatedBy       String?
-  createdAt       DateTime                @default(now())
-  updatedAt       DateTime                @updatedAt
+  frozenAt          DateTime?
+  finishedAt        DateTime?
+  recipients        MarketingCampaignRecipient[]
+  messages          MarketingMessage[]
+  coupons           Coupon[]
+  createdBy         String?
+  updatedBy         String?
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1639,4 +1645,108 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@index([tenantId, entityType, entityId])
+}
+
+// --- Factura electrónica (ARCA) ------------------------------------------------
+//
+// Integración paga "arca". Blend emite comprobantes electrónicos (CAE) en nombre del
+// local con el certificado de Blend: cada local le delega a Blend el servicio `wsfe`
+// desde su clave fiscal, así Blend no guarda ninguna clave de los locales. Ver
+// src/lib/arca*.ts y src/lib/fiscal*.ts.
+
+enum FiscalTaxCondition {
+  // Factura C, sin IVA discriminado. Responsable Inscripto (A/B) se suma después.
+  MONOTRIBUTO
+}
+
+// TEST = entorno de homologación de ARCA (los comprobantes no tienen valor fiscal);
+// PRODUCTION = el real. Cada local arranca en TEST y lo pasa a producción a propósito.
+enum FiscalMode {
+  TEST
+  PRODUCTION
+}
+
+enum FiscalDocKind {
+  INVOICE
+  CREDIT_NOTE
+}
+
+// Datos fiscales del local (uno por local).
+model FiscalProfile {
+  id                String             @id @default(cuid())
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId          String             @unique
+  // CUIT de 11 dígitos, sin guiones.
+  cuit              String
+  legalName         String
+  taxCondition      FiscalTaxCondition @default(MONOTRIBUTO)
+  // Punto de venta tipo "Factura electrónica - Web Services" dado de alta en ARCA.
+  pointOfSale       Int
+  // Domicilio comercial y fecha de inicio de actividades: van impresos en el ticket.
+  businessAddress   String
+  activityStartDate DateTime?
+  grossIncomeNumber String?
+  mode              FiscalMode         @default(TEST)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+// Comprobante emitido (factura o nota de crédito). Guarda una copia de los datos del
+// emisor, del receptor y de los ítems tal como se emitieron: un comprobante con CAE no
+// se modifica nunca, aunque después cambie el pedido o el perfil fiscal.
+model FiscalInvoice {
+  id                   String             @id @default(cuid())
+  tenant               Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId             String
+  // El pedido puede borrarse; el comprobante queda.
+  order                Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderId              String?
+  kind                 FiscalDocKind
+  mode                 FiscalMode
+  // Código de ARCA del tipo de comprobante (11 = Factura C, 13 = Nota de crédito C).
+  cbteTipo             Int
+  pointOfSale          Int
+  number               Int
+  emitterCuit          String
+  emitterName          String
+  emitterAddress       String
+  emitterCondition     FiscalTaxCondition
+  emitterGrossIncome   String?
+  emitterActivityStart DateTime?
+  // Receptor: 99 = consumidor final (sin identificar), 96 = DNI, 80 = CUIT.
+  receiverDocType      Int                @default(99)
+  receiverDocNumber    String             @default("0")
+  receiverName         String?
+  total                Float
+  // [{ description, quantity, unitPrice, subtotal }]
+  items                Json
+  cae                  String
+  caeDueDate           DateTime
+  // Fecha del comprobante (la que se mandó a ARCA).
+  issuedAt             DateTime
+  issuedBy             String
+  // Nota de crédito: la factura que anula.
+  related              FiscalInvoice?     @relation("FiscalRelated", fields: [relatedId], references: [id], onDelete: Restrict)
+  relatedId            String?
+  creditNotes          FiscalInvoice[]    @relation("FiscalRelated")
+  createdAt            DateTime           @default(now())
+
+  @@unique([tenantId, mode, pointOfSale, cbteTipo, number])
+  // Un pedido tiene a lo sumo una factura y una nota de crédito (anulación total).
+  @@unique([orderId, kind])
+  @@index([tenantId, createdAt])
+}
+
+// Ticket de acceso de ARCA (WSAA): dura 12 horas y ARCA no entrega uno nuevo mientras
+// el anterior siga vigente, así que se guarda y se reutiliza entre ejecuciones.
+model ArcaAuthToken {
+  id        String     @id @default(cuid())
+  mode      FiscalMode
+  service   String
+  token     String
+  sign      String
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+
+  @@unique([mode, service])
 }

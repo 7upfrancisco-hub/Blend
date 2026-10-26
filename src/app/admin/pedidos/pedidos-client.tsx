@@ -9,6 +9,8 @@ import {
   type StoreInfo,
 } from "@/lib/escpos";
 import { getStoredPrinter, qzPrintRaw } from "@/lib/qz-print";
+import type { MyIntegrationsDTO } from "@/lib/integrations-shared";
+import InvoiceModal from "./invoice-modal";
 import {
   ORDER_STATUS_LABELS,
   ORDER_TYPE_LABELS,
@@ -183,9 +185,16 @@ export default function PedidosClient() {
   // Menú de 3 puntos abierto (id del pedido) y modal activo.
   const [menuId, setMenuId] = useState<string | null>(null);
   const [modal, setModal] = useState<{
-    kind: "details" | "contact";
+    kind: "details" | "contact" | "invoice";
     order: OrderDTO;
   } | null>(null);
+  // ¿El local tiene activa la integración de Factura electrónica?
+  const [arcaOn, setArcaOn] = useState(false);
+  useEffect(() => {
+    apiFetch<MyIntegrationsDTO>("/api/admin/integrations")
+      .then((d) => setArcaOn(d.items.some((i) => i.key === "arca" && i.status === "ACTIVE")))
+      .catch(() => {});
+  }, []);
   function load() {
     apiFetch<OrderDTO[]>("/api/orders?status=DELIVERED,CANCELLED")
       .then(setOrders)
@@ -482,6 +491,18 @@ export default function PedidosClient() {
                             >
                               Imprimir comanda
                             </button>
+                            {arcaOn && order.status !== "CANCELLED" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMenuId(null);
+                                  setModal({ kind: "invoice", order });
+                                }}
+                                className="block w-full px-3 py-2 text-left text-neutral-700 hover:bg-neutral-50"
+                              >
+                                Factura electrónica
+                              </button>
+                            )}
                           </div>
                         </>
                       )}
@@ -542,6 +563,14 @@ export default function PedidosClient() {
       )}
       {modal?.kind === "contact" && (
         <ContactModal order={modal.order} onClose={() => setModal(null)} />
+      )}
+      {modal?.kind === "invoice" && (
+        <InvoiceModal
+          orderId={modal.order.id}
+          orderLabel={`Pedido #${modal.order.number}`}
+          total={modal.order.total}
+          onClose={() => setModal(null)}
+        />
       )}
     </div>
   );

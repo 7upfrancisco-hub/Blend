@@ -38,6 +38,15 @@ export const INTEGRATION_DEFAULTS = {
     description:
       "Premios sorpresa para tus clientes, dentro de Fidelización: elegís cuándo regalar (cada cierta cantidad de pedidos o por probabilidad), qué regalar y con qué condiciones. El pedido ganador recibe un premio que usa en su próxima compra.",
   },
+  arca: {
+    // Arranca oculta del catálogo: Blend le pone precio y la muestra cuando quiera. Para
+    // usarla el local tiene que delegarle a Blend el servicio de factura electrónica en ARCA,
+    // así que se activa a un local puntual desde el super-admin una vez hecho ese paso.
+    visible: false,
+    name: "Factura electrónica (ARCA)",
+    description:
+      "Emití facturas electrónicas con CAE desde cada pedido y entregá el ticket con el QR oficial de ARCA, sin salir de Blend. Por ahora para Monotributo (Factura C), con nota de crédito para anular.",
+  },
 } as const;
 
 export type IntegrationKey = keyof typeof INTEGRATION_DEFAULTS;

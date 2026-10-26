@@ -15,6 +15,9 @@ export type AuditAction =
   | "USER_ACTIVE"
   | "USER_PASSWORD"
   | "SETTINGS_CHANGED"
+  | "INVOICE_ISSUED"
+  | "CREDIT_NOTE_ISSUED"
+  | "FISCAL_PROFILE_CHANGED"
   | "PRODUCT_AVAILABILITY"
   | "OPTION_AVAILABILITY";
 
@@ -137,6 +140,28 @@ export function describeAudit(
     case "PRODUCT_AVAILABILITY":
     case "OPTION_AVAILABILITY":
       return { title: a.available ? `Reactivó ${label}` : `Marcó agotado ${label}`, detail: null };
+    case "INVOICE_ISSUED":
+    case "CREDIT_NOTE_ISSUED":
+      return {
+        title: `${e.action === "INVOICE_ISSUED" ? "Emitió la factura" : "Emitió la nota de crédito"} del ${label}`,
+        detail: `${show(a.voucher)} · $${show(a.total)} · CAE ${show(a.cae)}${a.mode === "TEST" ? " · PRUEBA" : ""}`,
+      };
+    case "FISCAL_PROFILE_CHANGED": {
+      const FISCAL_LABELS: Record<string, string> = {
+        cuit: "CUIT",
+        legalName: "Razón social",
+        pointOfSale: "Punto de venta",
+        businessAddress: "Domicilio",
+        activityStartDate: "Inicio de actividades",
+        grossIncomeNumber: "Ingresos Brutos",
+        mode: "Entorno",
+      };
+      const changed = Object.keys(FISCAL_LABELS).filter((k) => show(b[k]) !== show(a[k]));
+      return {
+        title: "Cambió los datos fiscales",
+        detail: changed.map((k) => `${FISCAL_LABELS[k]}: ${show(b[k])} → ${show(a[k])}`).join(" · ") || null,
+      };
+    }
     case "SETTINGS_CHANGED": {
       const keys = Object.keys(a);
       return {
