@@ -10,6 +10,11 @@ import LoyaltyPanel, { type PanelProgram } from "@/components/LoyaltyPanel";
 import type { PublicSurpriseDTO } from "@/lib/loyalty-surprise-shared";
 import BlendCoin from "@/components/BlendCoin";
 import BannerCarousel from "@/components/BannerCarousel";
+import {
+  clearPendingClubReward,
+  loadPendingClubReward,
+  type PendingClubReward,
+} from "@/lib/club-client";
 import { useCartStore, cartLineKey, cartSubtotal } from "@/lib/cart-store";
 import {
   formatCurrency,
@@ -42,6 +47,13 @@ interface StoreInfo {
   loyaltyPrograms: PanelProgram[] | null;
   // Sorpresas activas (lista vacía si el local no tiene ninguna).
   loyaltySurprises?: PublicSurpriseDTO[];
+  // El local tiene el Club prendido: "Mis beneficios" lleva a /club en vez de abrir el modal.
+  clubEnabled?: boolean;
+}
+
+// ¿Se ofrece la entrada a beneficios (barra de coins)? Con programas, con sorpresas o con Club.
+function hasBenefitsEntry(info: StoreInfo | null): info is StoreInfo {
+  return !!info && (!!info.loyaltyPrograms || (info.loyaltySurprises?.length ?? 0) > 0 || !!info.clubEnabled);
 }
 
 // Acepta que el local cargue el @handle, el nombre solo, o la URL completa.
@@ -76,6 +88,8 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
   const [storeInfo, setStoreInfo] = useState<StoreInfo | null>(null);
   // "Mis beneficios" (Fidelización).
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  // Premio que el cliente eligió en el Club ("Usar en mi próximo pedido"); el checkout lo aplica.
+  const [pendingReward, setPendingReward] = useState<PendingClubReward | null>(null);
   // Si el local está cerrado, se muestra primero el cartel. "Ver el menú"
   // lo saltea por lo que dure la sesión del navegador.
   const [viewMenuAnyway, setViewMenuAnyway] = useState(false);
@@ -119,12 +133,13 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
     apiFetch<StoreInfo>(`/api/${tenantSlug}/settings`)
       .then((s) => {
         setStoreInfo(s);
-        // El link de la pantalla del pedido abre directo "Mis beneficios".
+        // El link de la pantalla del pedido abre directo "Mis beneficios" (o el Club).
         if (
-          (s.loyaltyPrograms || (s.loyaltySurprises?.length ?? 0) > 0) &&
+          hasBenefitsEntry(s) &&
           new URLSearchParams(window.location.search).get("beneficios") === "1"
         ) {
-          setLoyaltyOpen(true);
+          if (s.clubEnabled) router.replace(`/${tenantSlug}/club`);
+          else setLoyaltyOpen(true);
         }
       })
       .catch(() => {});
@@ -156,6 +171,17 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
     suppressSpyUntil.current = Date.now() + 700;
     sectionRefs.current.get(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+
+  // Una sola puerta: con el Club prendido va a /club; si no, el "Mis beneficios" de siempre.
+  function openBenefits() {
+    if (storeInfo?.clubEnabled) router.push(`/${tenantSlug}/club`);
+    else setLoyaltyOpen(true);
+  }
+
+  // Premio elegido en el Club: se recuerda para avisarle al cliente que se aplica al finalizar.
+  useEffect(() => {
+    setPendingReward(loadPendingClubReward(tenantSlug));
+  }, [tenantSlug]);
 
   function viewMenu() {
     try {
@@ -291,10 +317,10 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
         </header>
       )}
 
-      {storeInfo && (storeInfo.loyaltyPrograms || (storeInfo.loyaltySurprises?.length ?? 0) > 0) && (
+      {hasBenefitsEntry(storeInfo) && (
         <button
           type="button"
-          onClick={() => setLoyaltyOpen(true)}
+          onClick={openBenefits}
           className="flex w-full items-center justify-between gap-3 border-b border-line bg-accent/10 px-6 py-3 text-left transition hover:bg-accent/15"
         >
           <span className="flex min-w-0 items-center gap-3">
@@ -308,14 +334,37 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
                     : "Beneficios para clientes"}
               </span>
               <span className="block truncate text-xs text-muted">
-                {storeInfo.loyaltyPrograms ? "Mirá tu avance" : "Mirá tus premios"}
+                {storeInfo.clubEnabled
+                  ? "Tu historia, tus coins y tus premios"
+                  : storeInfo.loyaltyPrograms
+                    ? "Mirá tu avance"
+                    : "Mirá tus premios"}
               </span>
             </span>
           </span>
           <span className="shrink-0 rounded-lg bg-accent-solid px-3 py-1.5 text-sm font-semibold text-on-accent">
-            Mis beneficios
+            {storeInfo.clubEnabled ? "Entrar al Club" : "Mis beneficios"}
           </span>
         </button>
+      )}
+
+      {pendingReward && !readOnly && (
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-accent/10 px-6 py-2.5 text-sm">
+          <span className="min-w-0 text-fg">
+            Elegiste usar <strong className="text-accent">{pendingReward.label}</strong>. Armá tu pedido y
+            lo aplicamos al finalizar.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              clearPendingClubReward(tenantSlug);
+              setPendingReward(null);
+            }}
+            className="shrink-0 text-xs font-medium text-muted underline hover:text-fg"
+          >
+            Quitar
+          </button>
+        </div>
       )}
 
       {storeInfo?.banners && storeInfo.banners.length > 0 && (

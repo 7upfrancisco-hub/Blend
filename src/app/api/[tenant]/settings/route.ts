@@ -5,6 +5,7 @@ import { resolveTenantBySlug } from "@/lib/public-tenant";
 import { publicLoyaltyPrograms } from "@/lib/loyalty";
 import { publicSurprises } from "@/lib/loyalty-surprise-panel";
 import { isMarketingEnabled } from "@/lib/marketing";
+import { isClubEnabled } from "@/lib/club";
 
 export const dynamic = "force-dynamic";
 
@@ -23,13 +24,16 @@ export async function GET(
 
   // En paralelo: la config del local y sus programas de fidelización activos (null
   // si no tiene la integración).
-  const [settings, loyaltyPrograms, loyaltySurprises, marketingOptIn] = await Promise.all([
+  const [settings, loyaltyPrograms, loyaltySurprises, marketingOptIn, clubEnabled] = await Promise.all([
     prisma.settings.findUnique({ where: { tenantId: tenant.id } }),
     publicLoyaltyPrograms(tenant.id),
     // Sorpresas activas (lista vacía si el local no las tiene).
     publicSurprises(tenant.id),
     // Si el local tiene Blend Marketing, el checkout ofrece la casilla de promociones.
     isMarketingEnabled(tenant.id),
+    // Si el local tiene el Club prendido, "Mis beneficios" de la carta lleva a /club.
+    // Si la tabla del Club todavía no existe en la base, la carta sigue como siempre.
+    isClubEnabled(tenant.id).catch(() => false),
   ]);
 
   const safe = settings ?? {
@@ -97,5 +101,6 @@ export async function GET(
     loyaltyPrograms,
     loyaltySurprises,
     marketingOptIn,
+    clubEnabled,
   });
 }

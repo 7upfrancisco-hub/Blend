@@ -73,6 +73,8 @@ model Tenant {
   // Factura electrónica (ARCA): datos fiscales del local y comprobantes emitidos.
   fiscalProfile          FiscalProfile?
   fiscalInvoices         FiscalInvoice[]
+  // Club (integración "club"): contenido de la página de marca del local.
+  clubSettings           ClubSettings?
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber        Int                          @default(0)
@@ -1749,4 +1751,24 @@ model ArcaAuthToken {
   createdAt DateTime   @default(now())
 
   @@unique([mode, service])
+}
+
+// --- Club -----------------------------------------------------------------------------------
+//
+// Integración "club": página de marca del local (/[slug]/club) con su historia y una galería,
+// y la zona privada del cliente (coins, premios y compras de Fidelización). Una fila por local.
+// `enabled` es el interruptor del local: con el Club apagado, la carta sigue abriendo el
+// "Mis beneficios" de siempre. Ver src/lib/club.ts.
+model ClubSettings {
+  id        String   @id @default(cuid())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String   @unique
+  enabled   Boolean  @default(false)
+  // Título de la página y texto de "Nuestra historia".
+  title     String   @default("")
+  story     String   @default("")
+  // Lista ordenada de URLs de imágenes (columna Json, se filtra a strings al leer).
+  gallery   Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

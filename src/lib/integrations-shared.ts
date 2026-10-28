@@ -38,6 +38,15 @@ export const INTEGRATION_DEFAULTS = {
     description:
       "Premios sorpresa para tus clientes, dentro de Fidelización: elegís cuándo regalar (cada cierta cantidad de pedidos o por probabilidad), qué regalar y con qué condiciones. El pedido ganador recibe un premio que usa en su próxima compra.",
   },
+  club: {
+    // Arranca oculta del catálogo: Blend le pone precio y la muestra cuando quiera (se puede
+    // activar a un local puntual desde el super-admin). Es una extensión de Fidelización: sin
+    // Fidelización activa, el Club no se muestra.
+    visible: false,
+    name: "Club de clientes",
+    description:
+      "Una página propia de tu marca, dentro de tu carta: tu historia y tus fotos, y para cada cliente sus coins, sus premios y sus compras, con un botón para usar el premio en el próximo pedido. Necesita Fidelización activa.",
+  },
   arca: {
     // Arranca oculta del catálogo: Blend le pone precio y la muestra cuando quiera. Para
     // usarla el local tiene que delegarle a Blend el servicio de factura electrónica en ARCA,

@@ -14,6 +14,8 @@ import BlendCoin from "@/components/BlendCoin";
 import { COINS_NOTE, rewardConditionsText, rewardShort, type LoyaltyRewardDTO } from "@/lib/loyalty-shared";
 import { coinsText } from "@/lib/coins";
 import { saveLoyaltyIdentity } from "@/lib/loyalty-client";
+import { clearPendingClubReward, loadPendingClubReward } from "@/lib/club-client";
+import { normalizeArPhone } from "@/lib/phone";
 import SurpriseInfo from "@/components/SurpriseInfo";
 import type { PublicSurpriseDTO } from "@/lib/loyalty-surprise-shared";
 import { checkoutConsentLabel } from "@/lib/marketing-shared";
@@ -146,6 +148,8 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     quotedAgainst: number;
   } | null>(null);
   const [applyingReward, setApplyingReward] = useState(false);
+  // Premio que el cliente eligió en el Club, a la espera de aplicarse (ver más abajo).
+  const [clubReward, setClubReward] = useState<{ rewardId: string; stage: "ready" | "applying" } | null>(null);
 
   useEffect(() => {
     apiFetch<PublicSettings>(`/api/${tenantSlug}/settings`).then(setSettings).catch(() => {});
@@ -291,6 +295,42 @@ export default function CheckoutClient({ tenantSlug }: { tenantSlug: string }) {
     setAppliedReward(null);
     setBenefitsError(null);
   }
+
+  // Premio elegido en el Club ("Usar en mi próximo pedido"): se completan el teléfono y el email
+  // con los que se identificó y, apenas hay productos en el carrito, se aplica solo. Es una
+  // comodidad: el descuento lo valida el servidor igual que si lo eligiera a mano, y si no se
+  // puede aplicar (pedido mínimo, cupón puesto, venció) se muestra el motivo en el mismo lugar.
+  useEffect(() => {
+    const pending = loadPendingClubReward(tenantSlug);
+    if (!pending) return;
+    const raw = pending.phone.trim();
+    // Otro país: se separa el código. Argentina (lo habitual): el teléfono se normaliza, así da lo
+    // mismo si el cliente lo escribió con 54, con 9, con 0 o con 15, y queda área + número.
+    const foreign = [...DIAL_CODES]
+      .filter((c) => c.code !== "+54")
+      .sort((a, b) => b.code.length - a.code.length)
+      .find((c) => raw.startsWith(c.code));
+    const normalized = foreign ? null : normalizeArPhone(raw);
+    if (!foreign && !normalized && raw.startsWith("+")) return;
+    setDialCode(foreign?.code ?? "+54");
+    setPhone(foreign ? raw.slice(foreign.code.length).trim() : (normalized?.slice(3) ?? raw));
+    setEmail(pending.email);
+    setClubReward({ rewardId: pending.rewardId, stage: "ready" });
+  }, [tenantSlug]);
+
+  useEffect(() => {
+    if (!clubReward || clubReward.stage !== "ready" || !settings || lines.length === 0) return;
+    if (!phone.trim() || !email.trim()) return;
+    const rewardId = clubReward.rewardId;
+    setClubReward({ rewardId, stage: "applying" });
+    (async () => {
+      await handleLoadBenefits();
+      await handleApplyReward(rewardId);
+      clearPendingClubReward(tenantSlug);
+      setClubReward(null);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clubReward, settings, lines.length, phone, email]);
 
   async function handleApplyCoupon() {
     setCouponError(null);

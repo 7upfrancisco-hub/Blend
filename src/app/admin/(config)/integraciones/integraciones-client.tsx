@@ -161,6 +161,14 @@ function IntegrationCard({
                 Abrir Blend Marketing
               </Link>
             )}
+            {item.key === "club" && (
+              <Link
+                href="/admin/club"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700"
+              >
+                Abrir Club
+              </Link>
+            )}
             {item.key === "arca" && (
               <Link
                 href="/admin/factura-electronica"

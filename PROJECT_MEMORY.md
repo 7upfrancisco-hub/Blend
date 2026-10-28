@@ -3201,3 +3201,13 @@ Pedido del usuario: una hamburguesa con varios precios según la cantidad de med
 ### Trampas nuevas del entorno
 - En la terminal del usuario `npx` falla por la política de scripts de PowerShell: usar `npx.cmd` (también desde mi Bash).
 - El clasificador de permisos bloquea a Claude el `prisma db push` contra la base real aunque sea aditivo: lo corre el usuario, o agrega una regla de permiso. `prisma generate` sí se puede correr. No correr `next lint` (no hay ESLint configurado y pide configurarlo): usar `npx.cmd tsc --noEmit`.
+
+### Club (integración `club`, 2026-10-28)
+Página de marca del local (`/[slug]/club`) para todos los locales con Fidelización: historia + galería editables, y zona privada (coins, premios, compras) con teléfono + email como "Mis beneficios". Es una integración paga aparte (arranca oculta del catálogo) que **depende de Fidelización**; el local además tiene un interruptor propio (`ClubSettings.enabled`).
+- **Modelo (aditivo, aplicado en Neon con `npx.cmd prisma db push` por el usuario):** `ClubSettings` (una fila por local: `enabled`, `title`, `story`, `gallery` Json de URLs).
+- **Puerta:** `isClubEnabled` (`src/lib/club.ts`) = fila prendida + integración `club` activa + `loyalty` activa. `/api/[tenant]/settings` suma `clubEnabled` (con `.catch(() => false)` por si falta la tabla). Con el Club apagado la carta abre el modal `LoyaltyPanel` de siempre; `/club` redirige a la carta.
+- **Piezas:** `src/lib/club.ts`, `club-shared.ts`, `club-client.ts`; API `/api/admin/club` (GET/PUT, solo gerente), `/api/[tenant]/club` (público) y `/api/[tenant]/club/me` (POST, identifica con `identifyPublicCustomer`, mismo freno de intentos); páginas `/admin/club` (link desde Integraciones) y `/[tenant]/club`.
+- **Mis compras:** solo `id, number, createdAt, total, status, rewardName` (últimas 20). Sin dirección, teléfono ni detalle: el email no es secreto.
+- **Canje:** "Usar en mi próximo pedido" guarda el premio en localStorage (`blend-club-reward-<slug>`, vence a las 3 h), la carta avisa y el checkout completa teléfono/email (normaliza con `normalizeArPhone`) y aplica el premio solo cuando hay carrito; el servidor lo valida igual (`/loyalty/validate`). No se combina con cupón.
+- **Pruebas:** `scripts/verify-club.mts` (56 chequeos), `verify-roles-barrido.mts` y `verify-surprise.mts` (103) OK; capturas en celular y escritorio, tema claro y oscuro.
+- **Fuera de esta versión:** código de verificación (necesita dominio en Resend), secciones libres/ordenables, "Repetir pedido", auditoría de cambios del Club.
