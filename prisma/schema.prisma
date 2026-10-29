@@ -270,6 +270,9 @@ model ModifierGroup {
   type      ModifierType
   min       Int                    @default(0)
   max       Int                    @default(1)
+  // true = el cliente puede elegir la misma opción más de una vez (ej. una
+  // promo de "2 sándwiches" donde se pueden pedir 2 iguales).
+  allowRepeat Boolean              @default(false)
   active    Boolean                @default(true)
   options   ModifierOption[]
   products  ProductModifierGroup[]

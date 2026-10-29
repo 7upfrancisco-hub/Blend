@@ -62,6 +62,7 @@ export function productLimitsError(
     min: number;
     max: number;
     active: boolean;
+    allowRepeat: boolean;
     options: { active: boolean }[];
   }[],
   limits: ModifierLimitsInput
@@ -73,6 +74,7 @@ export function productLimitsError(
       min: l?.min ?? g.min,
       max: l?.max ?? g.max,
       active: g.active,
+      allowRepeat: g.allowRepeat,
       activeOptions: g.options.filter((o) => o.active).length,
     });
     if (problem) return `Adicional "${g.name}": ${problem}`;

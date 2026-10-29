@@ -29,6 +29,7 @@ export default function GroupForm({ initial, onSaved, onCancel }: Props) {
   const [min, setMin] = useState(initial?.min ?? 0);
   const [max, setMax] = useState(initial?.max ?? 1);
   const [active, setActive] = useState(initial?.active ?? true);
+  const [allowRepeat, setAllowRepeat] = useState(initial?.allowRepeat ?? false);
   const [options, setOptions] = useState<OptionRow[]>(
     initial?.options.map((o) => ({
       id: o.id,
@@ -64,6 +65,7 @@ export default function GroupForm({ initial, onSaved, onCancel }: Props) {
         type,
         min,
         max,
+        allowRepeat,
         active,
         options: options
           .filter((o) => o.title.trim())
@@ -161,6 +163,21 @@ export default function GroupForm({ initial, onSaved, onCancel }: Props) {
           Activo
         </label>
       </div>
+      <label className="flex items-start gap-2 text-sm text-neutral-700">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={allowRepeat}
+          onChange={(e) => setAllowRepeat(e.target.checked)}
+        />
+        <span>
+          Permitir repetir opciones
+          <span className="block text-xs text-neutral-500">
+            El cliente puede elegir la misma opción más de una vez (por ejemplo, 2
+            sándwiches iguales en una promo). Cada una cuenta para el mínimo y el máximo.
+          </span>
+        </span>
+      </label>
       <p className="-mt-2 text-xs text-neutral-500">
         El mínimo y el máximo son los valores por defecto del grupo. Si un producto
         necesita otros (por ejemplo, 1 kg de helado hasta 4 gustos y 1/4 hasta 3),

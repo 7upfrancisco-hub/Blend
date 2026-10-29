@@ -175,7 +175,8 @@ export async function resolveItems(
         };
       }
     }
-    const selectedIds = new Set((item.optionIds ?? []).filter((id) => !variantIds.has(id)));
+    const selectedList = (item.optionIds ?? []).filter((id) => !variantIds.has(id));
+    const selectedIds = new Set(selectedList);
     const allOptions = product.modifierGroups.flatMap((pmg) => pmg.group.options);
     const validOptionIds = new Set(allOptions.map((o) => o.id));
     // Un adicional que el local desactivó (ej. se quedaron sin stock) no se
@@ -194,9 +195,18 @@ export async function resolveItems(
     }
     for (const pmg of product.modifierGroups) {
       if (!pmg.group.active) continue;
-      const count = pmg.group.options.filter(
-        (o) => o.active && selectedIds.has(o.id)
-      ).length;
+      // Cada elección cuenta; una misma opción repetida solo vale si el grupo lo
+      // permite (si no, se rechaza: antes se cobraba dos veces sin contarse).
+      const groupOptionIds = new Set(pmg.group.options.map((o) => o.id));
+      const chosenInGroup = selectedList.filter((id) => groupOptionIds.has(id));
+      if (!pmg.group.allowRepeat && new Set(chosenInGroup).size !== chosenInGroup.length) {
+        return {
+          ok: false,
+          status: 400,
+          error: `No se puede repetir una opción en "${pmg.group.name}" (${product.name}).`,
+        };
+      }
+      const count = chosenInGroup.length;
       // Mínimo y máximo de ESTE producto (puede tener los suyos, distintos de
       // los del grupo).
       const min = effectiveMin(pmg);

@@ -67,6 +67,8 @@ export interface ModifierGroupDTO {
   // producto (null = usa los del grupo). Los lee el formulario del producto.
   minOverride?: number | null;
   maxOverride?: number | null;
+  // El cliente puede elegir la misma opción más de una vez.
+  allowRepeat?: boolean;
   active: boolean;
   options: ModifierOptionDTO[];
 }

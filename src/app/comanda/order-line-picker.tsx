@@ -141,6 +141,24 @@ export function ProductOptionsPanel({
     });
   }
 
+  // Grupos que permiten repetir: suma o quita UNA unidad de la opción.
+  function addOne(groupId: string, optionId: string, max: number) {
+    setSelection((prev) => {
+      const current = prev[groupId] ?? [];
+      if (current.length >= max) return prev;
+      return { ...prev, [groupId]: [...current, optionId] };
+    });
+  }
+
+  function removeOne(groupId: string, optionId: string) {
+    setSelection((prev) => {
+      const current = prev[groupId] ?? [];
+      const at = current.indexOf(optionId);
+      if (at === -1) return prev;
+      return { ...prev, [groupId]: current.filter((_, i) => i !== at) };
+    });
+  }
+
   const canAdd =
     (variants.length === 0 || variant !== null) &&
     activeGroups.every((g) => {
@@ -148,28 +166,26 @@ export function ProductOptionsPanel({
       return count >= g.min && count <= g.max;
     });
 
+  // Cada elección cuenta, aunque la misma opción esté repetida.
+  function chosenOptions(g: (typeof activeGroups)[number]) {
+    const chosen = selection[g.id] ?? [];
+    return chosen.flatMap((id) => g.options.filter((o) => o.id === id));
+  }
+
   // Con variantes, el precio de la elegida reemplaza al del producto.
   const unitPrice = variant ? variant.price : product.discountPrice ?? product.price;
-  const optionsPrice = activeGroups.reduce((sum, g) => {
-    const chosen = selection[g.id] ?? [];
-    return (
-      sum +
-      g.options
-        .filter((o) => chosen.includes(o.id))
-        .reduce((s, o) => s + o.price, 0)
-    );
-  }, 0);
+  const optionsPrice = activeGroups.reduce(
+    (sum, g) => sum + chosenOptions(g).reduce((s, o) => s + o.price, 0),
+    0
+  );
 
   function handleAdd() {
     const options = [
       // La variante va como una opción de precio 0 (el precio ya está en la línea).
       ...(variant ? [{ optionId: variant.id, name: variant.name, price: 0 }] : []),
-      ...activeGroups.flatMap((g) => {
-        const chosen = selection[g.id] ?? [];
-        return g.options
-          .filter((o) => chosen.includes(o.id))
-          .map((o) => ({ optionId: o.id, name: o.title, price: o.price }));
-      }),
+      ...activeGroups.flatMap((g) =>
+        chosenOptions(g).map((o) => ({ optionId: o.id, name: o.title, price: o.price }))
+      ),
     ];
     onAdd({
       productId: product.id,
@@ -222,7 +238,8 @@ export function ProductOptionsPanel({
             <p className="mb-2 text-sm font-medium text-neutral-800">
               {group.name}{" "}
               <span className="text-neutral-400">
-                ({group.min > 0 ? `mín ${group.min}, ` : ""}máx {group.max})
+                ({group.min > 0 ? `mín ${group.min}, ` : ""}máx {group.max}
+                {group.allowRepeat ? ", se puede repetir" : ""})
               </span>
             </p>
             <div className="flex flex-col gap-1.5">
@@ -232,6 +249,49 @@ export function ProductOptionsPanel({
                   const checked = (selection[group.id] ?? []).includes(
                     option.id
                   );
+                  if (group.allowRepeat) {
+                    const qty = (selection[group.id] ?? []).filter((id) => id === option.id).length;
+                    const full = (selection[group.id] ?? []).length >= group.max;
+                    return (
+                      <div
+                        key={option.id}
+                        className={
+                          "flex items-center justify-between rounded-lg border px-3 py-2 text-sm " +
+                          (qty > 0
+                            ? "border-brand-500 bg-brand-50 text-brand-700"
+                            : "border-neutral-200 text-neutral-700")
+                        }
+                      >
+                        <span>
+                          {option.title}
+                          {option.price > 0 && (
+                            <span className="ml-2">+{formatCurrency(option.price)}</span>
+                          )}
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => removeOne(group.id, option.id)}
+                            disabled={qty === 0}
+                            aria-label={`Quitar ${option.title}`}
+                            className="h-7 w-7 rounded-full border border-neutral-300 font-bold text-neutral-600 disabled:opacity-30"
+                          >
+                            −
+                          </button>
+                          <span className="w-4 text-center font-medium">{qty}</span>
+                          <button
+                            type="button"
+                            onClick={() => addOne(group.id, option.id, group.max)}
+                            disabled={full}
+                            aria-label={`Agregar ${option.title}`}
+                            className="h-7 w-7 rounded-full border border-neutral-300 font-bold text-neutral-600 disabled:opacity-30"
+                          >
+                            +
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  }
                   return (
                     <button
                       key={option.id}

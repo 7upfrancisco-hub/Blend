@@ -12,6 +12,7 @@ const updateGroupSchema = z
     type: z.enum(["SINGLE", "MULTIPLE", "REMOVE"]).optional(),
     min: z.number().int().min(0).optional(),
     max: z.number().int().min(0).optional(),
+    allowRepeat: z.boolean().optional(),
     active: z.boolean().optional(),
     options: z
       .array(
@@ -85,6 +86,7 @@ export async function PATCH(
     min: scalars.min ?? existing.min,
     max: scalars.max ?? existing.max,
     active: scalars.active ?? existing.active,
+    allowRepeat: scalars.allowRepeat ?? existing.allowRepeat,
     activeOptions: (options ?? existing.options).filter((o) => o.active).length,
   });
   if (rule) return NextResponse.json({ error: rule }, { status: 400 });
@@ -97,6 +99,7 @@ export async function PATCH(
       min: link.minOverride ?? scalars.min ?? existing.min,
       max: link.maxOverride ?? scalars.max ?? existing.max,
       active: scalars.active ?? existing.active,
+      allowRepeat: scalars.allowRepeat ?? existing.allowRepeat,
       activeOptions: (options ?? existing.options).filter((o) => o.active).length,
     });
     if (productRule) {

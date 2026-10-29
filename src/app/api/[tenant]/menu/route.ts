@@ -77,7 +77,12 @@ export async function GET(
         }))
         .filter((p) =>
           p.modifierGroups.every(
-            (g) => !g.active || g.min <= g.options.filter((o) => o.active).length
+            (g) => {
+              if (!g.active) return true;
+              const activeCount = g.options.filter((o) => o.active).length;
+              // Si se puede repetir, con una opción disponible alcanza.
+              return g.allowRepeat ? g.min === 0 || activeCount > 0 : g.min <= activeCount;
+            }
           )
         ),
     }))

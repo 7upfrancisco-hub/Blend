@@ -22,6 +22,7 @@ const createGroupSchema = z
     type: z.enum(["SINGLE", "MULTIPLE", "REMOVE"]),
     min: z.number().int().min(0),
     max: z.number().int().min(0),
+    allowRepeat: z.boolean().default(false),
     active: z.boolean().default(true),
     options: z
       .array(
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
     min: body.min,
     max: body.max,
     active: body.active,
+    allowRepeat: body.allowRepeat,
     activeOptions: body.options.filter((o) => o.active).length,
   });
   if (rule) return NextResponse.json({ error: rule }, { status: 400 });
@@ -65,6 +67,7 @@ export async function POST(request: Request) {
       type: body.type,
       min: body.min,
       max: body.max,
+      allowRepeat: body.allowRepeat,
       active: body.active,
       tenantId,
       options: { create: body.options },
