@@ -8,7 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import BlendCoin from "@/components/BlendCoin";
 import LoyaltyBars, { type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
 import SurpriseInfo from "@/components/SurpriseInfo";
-import ClubLanding from "./club-landing";
+import ClubLanding, { ClubHistory, type ClubAccessState, type ClubTab } from "./club-landing";
 import { fmtDay } from "@/lib/billing-shared";
 import {
   COINS_NOTE,
@@ -22,7 +22,7 @@ import {
   saveLoyaltyIdentity,
 } from "@/lib/loyalty-client";
 import { savePendingClubReward } from "@/lib/club-client";
-import { CLUB_ORDER_STATUS_LABEL, type ClubOrderDTO } from "@/lib/club-shared";
+import { CLUB_ORDER_STATUS_LABEL, normalizeClubContent, type ClubOrderDTO } from "@/lib/club-shared";
 import type { PublicClubDTO } from "@/lib/club";
 import { formatCurrency } from "@/types";
 
@@ -30,9 +30,9 @@ import { formatCurrency } from "@/types";
 // la privada (coins, premios y compras del cliente, con teléfono + email como en "Mis beneficios").
 // Desde cualquier sección hay un botón fijo para volver a la carta. Usa el tema del storefront.
 
-type Tab = "inicio" | "coins" | "premios" | "compras";
+type Tab = ClubTab;
 
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: Exclude<Tab, "historia">; label: string }[] = [
   { id: "inicio", label: "Inicio" },
   { id: "coins", label: "Mis coins" },
   { id: "premios", label: "Mis premios" },
@@ -52,16 +52,24 @@ const inputClass =
 
 export default function ClubClient({
   tenantSlug,
-  club,
-  headingClass,
+  club: initialClub,
+  headingClass: initialHeadingClass,
+  preview = false,
+  headingClasses,
 }: {
   tenantSlug: string;
   // Contenido del Club, cargado por el servidor.
   club: PublicClubDTO;
   // Clase de la tipografía de los títulos (vacía = la de la carta).
   headingClass: string;
+  // Vista previa del panel: el contenido llega por mensaje desde el editor (sin guardar), no se identifica a
+  // nadie y los enlaces no navegan.
+  preview?: boolean;
+  // Solo en la vista previa: clase de cada tipografía, para ver el cambio de fuente al instante.
+  headingClasses?: Record<string, string>;
 }) {
   const router = useRouter();
+  const [club, setClub] = useState(initialClub);
   const [tab, setTab] = useState<Tab>("inicio");
   // La sección de cierre ya trae su botón: mientras se ve, la pastilla flotante se esconde.
   const [closingVisible, setClosingVisible] = useState(false);
@@ -74,6 +82,23 @@ export default function ClubClient({
   // Igual que en "Mis beneficios": si vuelve la entrada automática mientras el cliente ya envió el
   // formulario, la respuesta vieja no tiene que pisar a la nueva.
   const attempt = useRef(0);
+
+  useEffect(() => {
+    if (!preview) return;
+    function onMessage(e: MessageEvent) {
+      if (e.origin !== window.location.origin || e.data?.type !== "club-preview") return;
+      const content = normalizeClubContent(e.data.content);
+      setClub((c) => ({
+        ...c,
+        title: typeof e.data.title === "string" ? e.data.title : c.title,
+        content,
+        characters: content.characters.length > 0 ? content.characters : c.footerCharacters,
+      }));
+    }
+    window.addEventListener("message", onMessage);
+    window.parent?.postMessage({ type: "club-preview-ready" }, window.location.origin);
+    return () => window.removeEventListener("message", onMessage);
+  }, [preview]);
 
   async function load(p: string, e: string, auto = false) {
     const mine = ++attempt.current;
@@ -99,6 +124,7 @@ export default function ClubClient({
 
   // Si ya se identificó antes en este navegador (carta, checkout o "Mis beneficios"), entra directo.
   useEffect(() => {
+    if (preview) return;
     const saved = loadLoyaltyIdentity(tenantSlug);
     if (saved) {
       setPhone(saved.phone);
@@ -136,7 +162,33 @@ export default function ClubClient({
     router.push(`/${tenantSlug}/menu`);
   }
 
+  const headingClass = preview && headingClasses ? (headingClasses[club.content.style.headingFont] ?? "") : initialHeadingClass;
   const heading = club.title || `Club ${club.storeName}`;
+
+  // Al cambiar de sección, se vuelve a la parte de arriba de esa sección (debajo del banner).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nav = document.getElementById("club-nav");
+    if (nav && window.scrollY > nav.offsetTop) window.scrollTo({ top: nav.offsetTop, behavior: "auto" });
+  }, [tab]);
+
+  // Lo que dicen las tarjetas de acceso del Inicio.
+  const firstProgram = club.programs[0];
+  const firstProgress = firstProgram ? me?.progress.find((p) => p.programId === firstProgram.id) : undefined;
+  const availableCount = me ? me.rewards.filter((r) => r.state === "AVAILABLE").length : 0;
+  const accessState: ClubAccessState = me
+    ? {
+        loggedIn: true,
+        coins:
+          firstProgram?.type === "PURCHASES" && firstProgress
+            ? firstProgress.completed
+              ? "¡Completaste el programa!"
+              : `${firstProgress.value} de ${firstProgram.goal} compras`
+            : "Mirá tu avance",
+        premios: availableCount === 0 ? "Sin premios por ahora" : `${availableCount} ${availableCount === 1 ? "disponible" : "disponibles"}`,
+        compras: me.orders.length === 0 ? "Sin compras todavía" : `${me.orders.length >= 20 ? "20+" : me.orders.length} ${me.orders.length === 1 ? "pedido" : "pedidos"}`,
+      }
+    : { loggedIn: false, coins: "Ingresá para ver", premios: "Ingresá para ver", compras: "Ingresá para ver" };
   const available = me?.rewards.filter((r) => r.state === "AVAILABLE") ?? [];
   const pastRewards = me?.rewards.filter((r) => r.state !== "AVAILABLE") ?? [];
 
@@ -178,9 +230,12 @@ export default function ClubClient({
   );
 
   return (
-    <div className="storefront min-h-screen">
+    <div
+      className="storefront min-h-screen"
+      onClickCapture={preview ? (e) => { if ((e.target as HTMLElement).closest("a")) e.preventDefault(); } : undefined}
+    >
       {/* En Inicio los colores son los de cada sección, así que el cambio de tema no aplica. */}
-      {tab !== "inicio" && <ThemeToggle />}
+      {tab !== "inicio" && tab !== "historia" && <ThemeToggle />}
 
       {club.coverImageUrl ? (
         <header className="relative h-52 overflow-hidden border-b border-line sm:h-72">
@@ -202,6 +257,7 @@ export default function ClubClient({
       )}
 
       <nav
+        id="club-nav"
         aria-label="Secciones del Club"
         className="sticky top-0 z-[5] border-b border-line bg-surface px-4 py-2"
       >
@@ -211,10 +267,10 @@ export default function ClubClient({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            aria-current={tab === t.id ? "page" : undefined}
+            aria-current={tab === t.id || (t.id === "inicio" && tab === "historia") ? "page" : undefined}
             className={
               "shrink-0 rounded-full px-4 py-2 text-sm font-medium transition " +
-              (tab === t.id ? "bg-accent-solid text-on-accent" : "text-muted hover:bg-surface-2 hover:text-fg")
+              (tab === t.id || (t.id === "inicio" && tab === "historia") ? "bg-accent-solid text-on-accent" : "text-muted hover:bg-surface-2 hover:text-fg")
             }
           >
             {t.label}
@@ -224,7 +280,9 @@ export default function ClubClient({
       </nav>
 
       {tab === "inicio" ? (
-        <ClubLanding club={club} tenantSlug={tenantSlug} headingClass={headingClass} onGo={setTab} onClosingVisible={setClosingVisible} />
+        <ClubLanding club={club} tenantSlug={tenantSlug} headingClass={headingClass} access={accessState} onGo={setTab} onClosingVisible={setClosingVisible} />
+      ) : tab === "historia" ? (
+        <ClubHistory club={club} headingClass={headingClass} onBack={() => setTab("inicio")} />
       ) : (
       <main className="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-6 pb-24">
         {!me && identifyForm(

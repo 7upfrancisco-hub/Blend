@@ -4,9 +4,10 @@ import { isValidHex } from "@/lib/theme-color";
 // Club (integración "club"): tipos, límites y contenido de la landing, compartidos entre el servidor, el
 // panel del local y la página pública. Sin Prisma ni imports de server: se usa desde el cliente.
 //
-// La landing de "Inicio" es una estructura de secciones que cada local arma desde el panel (títulos,
-// textos, fotos, línea de tiempo, personajes, colores y tipografía). Todo vive en `ClubSettings.content`
-// (Json) y nada está escrito en el código de un local en particular.
+// El Inicio del Club es una estructura que cada local arma desde el panel: bienvenida, accesos a Mis coins /
+// Mis premios / Mis compras, un bloque breve de "¿Quiénes somos?" que lleva a una vista de historia con
+// capítulos, y un cierre de marca. Todo vive en `ClubSettings.content` (Json, versión 2) y nada está escrito
+// en el código de un local en particular.
 
 export const CLUB_KEY = "club" as const;
 
@@ -21,15 +22,14 @@ export const CLUB_LIMITS = {
   eyebrow: 40,
   headline: 90,
   text: 1200,
-  year: 24,
-  itemTitle: 80,
-  itemText: 400,
+  chapterLabel: 24,
+  chapterTitle: 80,
+  chapterText: 400,
   caption: 80,
   buttonLabel: 30,
-  timelineItems: 10,
+  chapters: 10,
   moments: 8,
   characters: 4,
-  benefitItems: 4,
 } as const;
 
 // Fondo de una sección: oscuro, del color de la marca o claro. Los tres colores se pueden cambiar en "style".
@@ -41,11 +41,9 @@ export const CLUB_TONE_LABELS: Record<ClubTone, string> = {
   light: "Claro",
 };
 
-export type ClubSectionKey = "intro" | "timeline" | "moments" | "benefits" | "closing";
-export const CLUB_SECTION_KEYS: ClubSectionKey[] = ["intro", "timeline", "moments", "benefits", "closing"];
-
-export interface ClubTimelineItem {
-  year: string;
+export interface ClubChapter {
+  // Etiqueta corta opcional: un año, "Capítulo 1"…
+  label: string;
   title: string;
   text: string;
   imageUrl: string;
@@ -56,20 +54,19 @@ export interface ClubMoment {
   caption: string;
 }
 
-export interface ClubBenefitItem {
-  title: string;
-  text: string;
-}
-
 export interface ClubContent {
-  // Bajada que va debajo del título, sobre la portada.
+  // Bajada que va debajo del título, sobre el banner.
   tagline: string;
-  intro: { tone: ClubTone; eyebrow: string; headline: string; text: string; imageUrl: string };
-  timeline: { tone: ClubTone; title: string; items: ClubTimelineItem[] };
-  moments: { tone: ClubTone; title: string; items: ClubMoment[] };
-  // Sección que conecta con Mis coins y Mis premios. Con `enabled` en false se oculta.
-  benefits: { enabled: boolean; tone: ClubTone; title: string; text: string; items: ClubBenefitItem[] };
-  closing: { enabled: boolean; tone: ClubTone; title: string; text: string; buttonLabel: string };
+  // Bienvenida al Club: título breve, una frase y un botón que lleva a los accesos.
+  welcome: { tone: ClubTone; eyebrow: string; headline: string; text: string; buttonLabel: string };
+  // Tarjetas tocables: Mis coins, Mis premios y Mis compras.
+  access: { enabled: boolean; tone: ClubTone; title: string };
+  // Bloque editorial corto, con foto y un botón que abre la vista de historia.
+  about: { enabled: boolean; tone: ClubTone; eyebrow: string; title: string; text: string; imageUrl: string; buttonLabel: string };
+  // Vista secundaria: capítulos con foto y, si el local quiere, fotos sueltas con epígrafe.
+  history: { tone: ClubTone; title: string; text: string; chapters: ClubChapter[]; momentsTitle: string; moments: ClubMoment[] };
+  // Cierre de marca: imagen (opcional) y mensaje.
+  closing: { enabled: boolean; tone: ClubTone; title: string; text: string; imageUrl: string; buttonLabel: string };
   // Personajes u otros recursos decorativos (PNG con transparencia). Vacío = se usan las imágenes del pie
   // de la carta (Personalización), si el local las cargó.
   characters: string[];
@@ -86,29 +83,41 @@ export interface ClubContent {
 export const DEFAULT_DARK = "#0c0c0d";
 export const DEFAULT_LIGHT = "#ffffff";
 
-export const DEFAULT_BENEFIT_ITEMS: ClubBenefitItem[] = [
-  { title: "Sumá coins", text: "Cada pedido entregado te acerca a tu próximo premio." },
-  { title: "Ganá premios", text: "Al llegar a la meta, el beneficio se desbloquea solo." },
-  { title: "Usalo cuando quieras", text: "Un toque y se aplica al finalizar tu próximo pedido." },
-];
-
 export function defaultClubContent(): ClubContent {
   return {
     tagline: "",
-    intro: { tone: "dark", eyebrow: "", headline: "", text: "", imageUrl: "" },
-    timeline: { tone: "light", title: "Nuestra historia", items: [] },
-    moments: { tone: "accent", title: "", items: [] },
-    benefits: {
-      enabled: true,
-      tone: "dark",
-      title: "Pedí, sumá y ganá",
-      text: "Con cada pedido avanzás en el Club. Mirá tus coins y tus premios cuando quieras.",
-      items: DEFAULT_BENEFIT_ITEMS.map((i) => ({ ...i })),
-    },
-    closing: { enabled: true, tone: "accent", title: "¿Te preparamos algo rico?", text: "", buttonLabel: "Volver a pedir" },
+    welcome: { tone: "dark", eyebrow: "", headline: "Bienvenido al Club", text: "Pedí, sumá coins y canjeá tus premios.", buttonLabel: "Ver mis beneficios" },
+    access: { enabled: true, tone: "light", title: "Tu Club" },
+    about: { enabled: true, tone: "dark", eyebrow: "", title: "¿Quiénes somos?", text: "", imageUrl: "", buttonLabel: "Conocé nuestra historia" },
+    history: { tone: "light", title: "Nuestra historia", text: "", chapters: [], momentsTitle: "", moments: [] },
+    closing: { enabled: true, tone: "accent", title: "¿Te preparamos algo rico?", text: "", imageUrl: "", buttonLabel: "Volver a pedir" },
     characters: [],
     style: { accentColor: "", darkColor: "", lightColor: "", headingFont: "" },
   };
+}
+
+// --- Texto limpio ---------------------------------------------------------------------------------------------
+
+// Lo que el local pegó a veces trae símbolos de edición (## títulos, **negritas**, listas con guiones…): en la
+// página pública nunca se tienen que ver. Se limpian al mostrar; lo guardado no se toca.
+export function plainClubText(input: string): string {
+  return (input ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s*/, "")
+        .replace(/^\s*>\s?/, "")
+        .replace(/^\s*[-*+]\s+/, "• ")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/(\*\*|__)(.+?)\1/g, "$2")
+        .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=$|[\s).,;:!?])/g, "$1$2")
+        .replace(/`([^`]*)`/g, "$1")
+        .replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/, "")
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 // --- Lectura tolerante (lo guardado puede venir incompleto o de una versión anterior) ----------------------
@@ -118,6 +127,7 @@ const tone = (v: unknown, fallback: ClubTone): ClubTone => (CLUB_TONES.includes(
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback);
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const has = (o: Record<string, unknown>, k: string): boolean => k in o;
 
 // Una foto es una dirección http(s) o una ruta del sitio: nunca javascript:, data: ni texto cualquiera.
 export function isClubImageUrl(u: unknown): u is string {
@@ -130,37 +140,49 @@ const hex = (v: unknown): string => (typeof v === "string" && isValidHex(v.trim(
 export function normalizeClubContent(raw: unknown): ClubContent {
   const d = defaultClubContent();
   const r = rec(raw);
-  const intro = rec(r.intro);
-  const timeline = rec(r.timeline);
-  const moments = rec(r.moments);
-  const benefits = rec(r.benefits);
+  const welcome = rec(r.welcome);
+  const access = rec(r.access);
+  const about = rec(r.about);
+  const history = rec(r.history);
   const closing = rec(r.closing);
   const style = rec(r.style);
   const L = CLUB_LIMITS;
   return {
     tagline: str(r.tagline, L.tagline),
-    intro: {
-      tone: tone(intro.tone, d.intro.tone),
-      eyebrow: str(intro.eyebrow, L.eyebrow),
-      headline: str(intro.headline, L.headline),
-      text: str(intro.text, L.text),
-      imageUrl: img(intro.imageUrl),
+    welcome: {
+      tone: tone(welcome.tone, d.welcome.tone),
+      eyebrow: str(welcome.eyebrow, L.eyebrow),
+      headline: has(welcome, "headline") ? str(welcome.headline, L.headline) : d.welcome.headline,
+      text: has(welcome, "text") ? str(welcome.text, L.text) : d.welcome.text,
+      buttonLabel: has(welcome, "buttonLabel") ? str(welcome.buttonLabel, L.buttonLabel) : d.welcome.buttonLabel,
     },
-    timeline: {
-      tone: tone(timeline.tone, d.timeline.tone),
-      title: "title" in timeline ? str(timeline.title, L.headline) : d.timeline.title,
-      items: arr(timeline.items)
-        .slice(0, L.timelineItems)
+    access: {
+      enabled: bool(access.enabled, d.access.enabled),
+      tone: tone(access.tone, d.access.tone),
+      title: has(access, "title") ? str(access.title, L.headline) : d.access.title,
+    },
+    about: {
+      enabled: bool(about.enabled, d.about.enabled),
+      tone: tone(about.tone, d.about.tone),
+      eyebrow: str(about.eyebrow, L.eyebrow),
+      title: has(about, "title") ? str(about.title, L.headline) : d.about.title,
+      text: str(about.text, L.text),
+      imageUrl: img(about.imageUrl),
+      buttonLabel: has(about, "buttonLabel") ? str(about.buttonLabel, L.buttonLabel) : d.about.buttonLabel,
+    },
+    history: {
+      tone: tone(history.tone, d.history.tone),
+      title: has(history, "title") ? str(history.title, L.headline) : d.history.title,
+      text: str(history.text, L.chapterText),
+      chapters: arr(history.chapters)
+        .slice(0, L.chapters)
         .map((it) => {
           const o = rec(it);
-          return { year: str(o.year, L.year), title: str(o.title, L.itemTitle), text: str(o.text, L.itemText), imageUrl: img(o.imageUrl) };
+          return { label: str(o.label, L.chapterLabel), title: str(o.title, L.chapterTitle), text: str(o.text, L.chapterText), imageUrl: img(o.imageUrl) };
         })
-        .filter((it) => it.title || it.text || it.year || it.imageUrl),
-    },
-    moments: {
-      tone: tone(moments.tone, d.moments.tone),
-      title: str(moments.title, L.headline),
-      items: arr(moments.items)
+        .filter((it) => it.label || it.title || it.text || it.imageUrl),
+      momentsTitle: str(history.momentsTitle, L.headline),
+      moments: arr(history.moments)
         .slice(0, L.moments)
         .map((it) => {
           const o = rec(it);
@@ -168,28 +190,13 @@ export function normalizeClubContent(raw: unknown): ClubContent {
         })
         .filter((it) => it.imageUrl),
     },
-    benefits: {
-      enabled: bool(benefits.enabled, d.benefits.enabled),
-      tone: tone(benefits.tone, d.benefits.tone),
-      title: "title" in benefits ? str(benefits.title, L.headline) : d.benefits.title,
-      text: "text" in benefits ? str(benefits.text, L.text) : d.benefits.text,
-      items:
-        "items" in benefits
-          ? arr(benefits.items)
-              .slice(0, L.benefitItems)
-              .map((it) => {
-                const o = rec(it);
-                return { title: str(o.title, L.itemTitle), text: str(o.text, L.itemText) };
-              })
-              .filter((it) => it.title || it.text)
-          : d.benefits.items,
-    },
     closing: {
       enabled: bool(closing.enabled, d.closing.enabled),
       tone: tone(closing.tone, d.closing.tone),
-      title: "title" in closing ? str(closing.title, L.headline) : d.closing.title,
-      text: str(closing.text, L.itemText),
-      buttonLabel: "buttonLabel" in closing ? str(closing.buttonLabel, L.buttonLabel) : d.closing.buttonLabel,
+      title: has(closing, "title") ? str(closing.title, L.headline) : d.closing.title,
+      text: str(closing.text, L.chapterText),
+      imageUrl: img(closing.imageUrl),
+      buttonLabel: has(closing, "buttonLabel") ? str(closing.buttonLabel, L.buttonLabel) : d.closing.buttonLabel,
     },
     characters: arr(r.characters).map(img).filter(Boolean).slice(0, L.characters),
     style: {
@@ -201,63 +208,100 @@ export function normalizeClubContent(raw: unknown): ClubContent {
   };
 }
 
-// Lo que se guardó antes de que existiera la landing: un texto y una galería. Se muestran como la
-// introducción y las fotos, para que un Club ya publicado no quede vacío ni cambie sin que el local lo pida.
+// La primera versión de la landing (introducción, línea de tiempo, fotos, beneficios): se acomoda en la
+// estructura nueva para que lo que un local ya guardó no se pierda.
+function fromV1(raw: Record<string, unknown>): unknown {
+  const intro = rec(raw.intro);
+  const timeline = rec(raw.timeline);
+  const moments = rec(raw.moments);
+  const closing = rec(raw.closing);
+  return {
+    tagline: raw.tagline,
+    welcome: { tone: intro.tone, eyebrow: intro.eyebrow, ...(intro.headline ? { headline: intro.headline } : {}) },
+    about: { text: intro.text, imageUrl: intro.imageUrl },
+    history: {
+      tone: timeline.tone,
+      ...(has(timeline, "title") ? { title: timeline.title } : {}),
+      chapters: arr(timeline.items).map((it) => {
+        const o = rec(it);
+        return { label: o.year, title: o.title, text: o.text, imageUrl: o.imageUrl };
+      }),
+      momentsTitle: moments.title,
+      moments: moments.items,
+    },
+    closing: { enabled: closing.enabled, tone: closing.tone, title: closing.title, text: closing.text, buttonLabel: closing.buttonLabel },
+    characters: raw.characters,
+    style: raw.style,
+  };
+}
+
+// Lo que se guardó antes de que existiera la landing: un texto y una galería. Se muestran como el bloque
+// "¿Quiénes somos?" y las fotos de la historia, para que un Club ya publicado no quede vacío ni cambie sin que
+// el local lo pida.
 export function clubContentFromLegacy(story: string, gallery: string[]): ClubContent {
   const c = defaultClubContent();
-  c.intro.text = story.trim().slice(0, CLUB_LIMITS.text);
-  c.timeline.items = [];
-  c.moments.items = gallery.filter(isClubImageUrl).slice(0, CLUB_LIMITS.moments).map((imageUrl) => ({ imageUrl, caption: "" }));
+  c.about.text = plainClubText(story).slice(0, CLUB_LIMITS.text);
+  c.history.moments = gallery.filter(isClubImageUrl).slice(0, CLUB_LIMITS.moments).map((imageUrl) => ({ imageUrl, caption: "" }));
   return c;
 }
 
-// El contenido que vale: el de la landing si el local ya la guardó; si no, el que venía de antes.
+export const CLUB_CONTENT_VERSION = 2;
+
+// El contenido que vale: el de la versión actual si el local ya la guardó; la primera versión, acomodada; o,
+// si nunca se guardó una landing, lo que venía de antes.
 export function resolveClubContent(raw: unknown, story: string, gallery: string[]): ClubContent {
   const r = rec(raw);
-  return r.version === 1 ? normalizeClubContent(raw) : clubContentFromLegacy(story, gallery);
+  if (r.version === CLUB_CONTENT_VERSION) return normalizeClubContent(raw);
+  if (r.version === 1) return normalizeClubContent(fromV1(r));
+  return clubContentFromLegacy(story, gallery);
 }
 
 // Para guardar: valida estrictamente (a diferencia de `normalize`, que descarta en silencio).
 export function parseClubContent(raw: unknown): { ok: true; content: ClubContent } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "El contenido del Club no es válido." };
   const r = rec(raw);
-  if (!raw || typeof raw !== "object") return { ok: false, error: "El contenido del Club no es válido." };
   const L = CLUB_LIMITS;
   const tooLong = (name: string, v: unknown, max: number) =>
     typeof v === "string" && v.trim().length > max ? `${name}: máximo ${max} caracteres.` : null;
   const checks: (string | null)[] = [
     tooLong("La bajada", r.tagline, L.tagline),
-    tooLong("El texto de introducción", rec(r.intro).text, L.text),
-    tooLong("El título de introducción", rec(r.intro).headline, L.headline),
-    tooLong("El pretítulo", rec(r.intro).eyebrow, L.eyebrow),
-    tooLong("El texto de beneficios", rec(r.benefits).text, L.text),
-    tooLong("El texto del cierre", rec(r.closing).text, L.itemText),
+    tooLong("El pretítulo de la bienvenida", rec(r.welcome).eyebrow, L.eyebrow),
+    tooLong("El título de la bienvenida", rec(r.welcome).headline, L.headline),
+    tooLong("El texto de la bienvenida", rec(r.welcome).text, L.text),
+    tooLong("El botón de la bienvenida", rec(r.welcome).buttonLabel, L.buttonLabel),
+    tooLong("El título de los accesos", rec(r.access).title, L.headline),
+    tooLong("El pretítulo de Quiénes somos", rec(r.about).eyebrow, L.eyebrow),
+    tooLong("El título de Quiénes somos", rec(r.about).title, L.headline),
+    tooLong("El texto de Quiénes somos", rec(r.about).text, L.text),
+    tooLong("El botón de Quiénes somos", rec(r.about).buttonLabel, L.buttonLabel),
+    tooLong("El título de la historia", rec(r.history).title, L.headline),
+    tooLong("El texto de la historia", rec(r.history).text, L.chapterText),
+    tooLong("El título de las fotos", rec(r.history).momentsTitle, L.headline),
+    tooLong("El título del cierre", rec(r.closing).title, L.headline),
+    tooLong("El texto del cierre", rec(r.closing).text, L.chapterText),
     tooLong("El botón del cierre", rec(r.closing).buttonLabel, L.buttonLabel),
   ];
   const lists: [string, unknown, number][] = [
-    ["La línea de tiempo", rec(r.timeline).items, L.timelineItems],
-    ["Las fotos", rec(r.moments).items, L.moments],
+    ["Los capítulos", rec(r.history).chapters, L.chapters],
+    ["Las fotos", rec(r.history).moments, L.moments],
     ["Los personajes", r.characters, L.characters],
-    ["Los beneficios", rec(r.benefits).items, L.benefitItems],
   ];
   for (const [name, list, max] of lists) {
     if (list !== undefined && !Array.isArray(list)) return { ok: false, error: `${name} no es válido.` };
     if (Array.isArray(list) && list.length > max) return { ok: false, error: `${name}: máximo ${max}.` };
   }
-  for (const it of arr(rec(r.timeline).items)) {
+  for (const it of arr(rec(r.history).chapters)) {
     const o = rec(it);
-    checks.push(tooLong("El año", o.year, L.year), tooLong("El título de un hito", o.title, L.itemTitle), tooLong("El texto de un hito", o.text, L.itemText));
-    if (o.imageUrl && !isClubImageUrl(o.imageUrl)) return { ok: false, error: "Alguna foto de la línea de tiempo no es válida." };
+    checks.push(tooLong("La etiqueta de un capítulo", o.label, L.chapterLabel), tooLong("El título de un capítulo", o.title, L.chapterTitle), tooLong("El texto de un capítulo", o.text, L.chapterText));
+    if (o.imageUrl && !isClubImageUrl(o.imageUrl)) return { ok: false, error: "Alguna foto de los capítulos no es válida." };
   }
-  for (const it of arr(rec(r.moments).items)) {
+  for (const it of arr(rec(r.history).moments)) {
     const o = rec(it);
     checks.push(tooLong("Un epígrafe", o.caption, L.caption));
     if (!isClubImageUrl(o.imageUrl)) return { ok: false, error: "Alguna foto no es válida." };
   }
-  for (const it of arr(rec(r.benefits).items)) {
-    const o = rec(it);
-    checks.push(tooLong("El título de un beneficio", o.title, L.itemTitle), tooLong("El texto de un beneficio", o.text, L.itemText));
-  }
-  if (rec(r.intro).imageUrl && !isClubImageUrl(rec(r.intro).imageUrl)) return { ok: false, error: "La foto de introducción no es válida." };
+  if (rec(r.about).imageUrl && !isClubImageUrl(rec(r.about).imageUrl)) return { ok: false, error: "La foto de Quiénes somos no es válida." };
+  if (rec(r.closing).imageUrl && !isClubImageUrl(rec(r.closing).imageUrl)) return { ok: false, error: "La imagen del cierre no es válida." };
   for (const u of arr(r.characters)) {
     if (!isClubImageUrl(u)) return { ok: false, error: "Algún personaje no es válido." };
   }
@@ -271,7 +315,7 @@ export function parseClubContent(raw: unknown): { ok: true; content: ClubContent
   if (style.headingFont && !(typeof style.headingFont === "string" && isStorefrontFontKey(style.headingFont))) {
     return { ok: false, error: "La tipografía elegida no existe." };
   }
-  for (const section of ["intro", "timeline", "moments", "benefits", "closing"] as const) {
+  for (const section of ["welcome", "access", "about", "history", "closing"] as const) {
     const t = rec(r[section]).tone;
     if (t !== undefined && !CLUB_TONES.includes(t as ClubTone)) return { ok: false, error: "El fondo de una sección no es válido." };
   }

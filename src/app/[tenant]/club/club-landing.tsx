@@ -4,21 +4,35 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import BlendCoin from "@/components/BlendCoin";
-import { clubToneColors, readableOn, type ClubContent, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
+import { clubToneColors, plainClubText, readableOn, type ClubContent, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
 import { rewardShort } from "@/lib/loyalty-shared";
 import type { PublicClubDTO } from "@/lib/club";
 
-// Landing de "Inicio" del Club: secciones de ancho completo con fondo oscuro, del color de la marca o
-// claro, títulos grandes, fotos protagonistas, línea de tiempo, personajes decorativos y la conexión con
-// Mis coins y Mis premios. Todo sale del contenido que el local carga en el panel; no hay nada escrito para
-// un local en particular. Los colores son propios de cada sección (no dependen del tema claro/oscuro de la
-// carta), así la marca se ve igual para todos.
+// Inicio del Club y su vista de historia. Secciones de ancho completo con fondo oscuro, del color de la marca o
+// claro, títulos grandes, accesos tocables a Mis coins / Mis premios / Mis compras, un bloque breve de
+// "¿Quiénes somos?" que abre la historia con capítulos, y un cierre de marca. Todo sale del contenido que el
+// local carga en el panel; no hay nada escrito para un local en particular. Los colores son propios de cada
+// sección (no dependen del tema claro/oscuro de la carta), así la marca se ve igual para todos.
 
-type Tab = "inicio" | "coins" | "premios" | "compras";
+export type ClubTab = "inicio" | "historia" | "coins" | "premios" | "compras";
+
+// Lo que dicen las tarjetas de acceso: con sesión, un resumen; sin sesión, que hay que ingresar.
+export interface ClubAccessState {
+  loggedIn: boolean;
+  coins: string;
+  premios: string;
+  compras: string;
+}
 
 function withAlpha(color: string, alpha: number): string {
   const n = parseInt(color.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+// ¿La vista de historia tiene algo para mostrar? (si no, "¿Quiénes somos?" no ofrece el botón)
+export function hasClubHistory(content: ClubContent): boolean {
+  const h = content.history;
+  return h.chapters.length > 0 || h.moments.length > 0 || !!h.text;
 }
 
 // Personaje decorativo: se reparte entre las secciones y flota apenas. Si el local cargó uno solo, se repite.
@@ -42,15 +56,17 @@ function Section({
   colors,
   children,
   className = "",
+  id,
 }: {
   tone: ClubTone;
   colors: Record<ClubTone, ClubToneColors>;
   children: React.ReactNode;
   className?: string;
+  id?: string;
 }) {
   const c = colors[tone];
   return (
-    <section style={{ backgroundColor: c.bg, color: c.fg }} className={"relative overflow-hidden px-6 py-16 sm:py-20 " + className}>
+    <section id={id} style={{ backgroundColor: c.bg, color: c.fg }} className={"relative overflow-hidden px-6 py-14 sm:py-20 " + className}>
       {children}
     </section>
   );
@@ -77,7 +93,7 @@ function ToneButton({
   const style = outline
     ? { border: `2px solid ${withAlpha(c.fg, 0.45)}`, color: c.fg }
     : { backgroundColor: filledBg, color: readableOn(filledBg) };
-  const cls = "inline-flex items-center justify-center rounded-full px-6 py-3 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
+  const cls = "inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
   return href ? (
     <Link href={href} style={style} className={cls}>
       {children}
@@ -89,10 +105,38 @@ function ToneButton({
   );
 }
 
+const Arrow = () => (
+  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+
+const Lock = () => (
+  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 018 0v3" />
+  </svg>
+);
+
+const GiftIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="8" width="18" height="4" rx="1" />
+    <path d="M5 12v8h14v-8M12 8v12M12 8c-2.5 0-4-1-4-2.5S9 3 10.5 3 12 6 12 8zM12 8c2.5 0 4-1 4-2.5S15 3 13.5 3 12 6 12 8z" />
+  </svg>
+);
+
+const BagIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 8h14l-1 12H6L5 8z" />
+    <path d="M9 8V6a3 3 0 016 0v2" />
+  </svg>
+);
+
 export default function ClubLanding({
   club,
   tenantSlug,
   headingClass,
+  access,
   onGo,
   onClosingVisible,
 }: {
@@ -100,7 +144,8 @@ export default function ClubLanding({
   tenantSlug: string;
   // Clase de la tipografía de los títulos (vacía = la de la carta).
   headingClass: string;
-  onGo: (tab: Tab) => void;
+  access: ClubAccessState;
+  onGo: (tab: ClubTab) => void;
   // Avisa si la sección de cierre (que ya trae su propio botón) está a la vista.
   onClosingVisible?: (visible: boolean) => void;
 }) {
@@ -110,12 +155,12 @@ export default function ClubLanding({
   const chars = club.characters;
   const char = (i: number) => (chars.length > 0 ? chars[i % chars.length] : undefined);
 
-  const { intro, timeline, moments, benefits, closing } = content;
-  const showIntro = !!(intro.headline || intro.text || intro.eyebrow || intro.imageUrl);
-  const showTimeline = timeline.items.length > 0;
-  const showMoments = moments.items.length > 0;
-  const showBenefits = benefits.enabled && (!!benefits.title || !!benefits.text || benefits.items.length > 0 || club.programs.length > 0);
-  const showClosing = closing.enabled;
+  const { welcome, about, closing } = content;
+  const showWelcome = !!(welcome.headline || welcome.text || welcome.eyebrow);
+  const showAccess = content.access.enabled;
+  const showAbout = about.enabled && !!(about.title || about.text || about.imageUrl);
+  const showClosing = closing.enabled && !!(closing.title || closing.text || closing.imageUrl);
+  const aboutText = plainClubText(about.text);
 
   const closingRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -129,200 +174,176 @@ export default function ClubLanding({
     };
   }, [showClosing, onClosingVisible]);
 
+  function goBenefits() {
+    if (showAccess) document.getElementById("club-accesos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else onGo("coins");
+  }
+
+  const cards: { tab: ClubTab; label: string; text: string; icon: React.ReactNode }[] = [
+    { tab: "coins", label: "Mis coins", text: access.coins, icon: <BlendCoin size={30} /> },
+    { tab: "premios", label: "Mis premios", text: access.premios, icon: <GiftIcon /> },
+    { tab: "compras", label: "Mis compras", text: access.compras, icon: <BagIcon /> },
+  ];
+
   return (
     <div>
-      {showIntro && (
-        <Section tone={intro.tone} colors={colors} className="pb-28 sm:pb-24">
-          <div className="mx-auto grid max-w-5xl items-center gap-10 md:grid-cols-2">
-            <div>
-              <Reveal>
-                {intro.eyebrow && (
-                  <p style={{ color: colors[intro.tone].highlight }} className="mb-3 text-xs font-bold uppercase tracking-[0.2em]">
-                    {intro.eyebrow}
-                  </p>
-                )}
-                <h2 className={H + " text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>
-                  {intro.headline || "Nuestra historia"}
-                </h2>
-              </Reveal>
-              {intro.text && (
-                <Reveal delay={120}>
-                  <p style={{ color: colors[intro.tone].muted }} className="mt-6 whitespace-pre-line text-base leading-relaxed sm:text-lg">
-                    {intro.text}
-                  </p>
-                </Reveal>
+      {showWelcome && (
+        <Section tone={welcome.tone} colors={colors} className="pb-24 sm:pb-20">
+          <div className="mx-auto max-w-5xl">
+            <Reveal>
+              {welcome.eyebrow && (
+                <p style={{ color: colors[welcome.tone].highlight }} className="mb-3 text-xs font-bold uppercase tracking-[0.2em]">
+                  {welcome.eyebrow}
+                </p>
               )}
-            </div>
-            {intro.imageUrl && (
-              <Reveal variant="zoom" delay={80}>
-                <div className="relative mx-auto w-full max-w-md">
-                  <div
-                    aria-hidden
-                    style={{ backgroundColor: colors[intro.tone].highlight }}
-                    className="absolute inset-0 translate-x-3 translate-y-3 rounded-3xl sm:translate-x-4 sm:translate-y-4"
-                  />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={intro.imageUrl} alt="" loading="lazy" decoding="async" className="relative aspect-square w-full rounded-3xl object-cover md:aspect-[4/5]" />
+              {welcome.headline && <h2 className={H + " max-w-3xl text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>{welcome.headline}</h2>}
+            </Reveal>
+            {welcome.text && (
+              <Reveal delay={100}>
+                <p style={{ color: colors[welcome.tone].muted }} className="mt-5 max-w-xl whitespace-pre-line text-base leading-relaxed sm:text-lg">
+                  {plainClubText(welcome.text)}
+                </p>
+              </Reveal>
+            )}
+            {club.programs.length > 0 && (
+              <Reveal delay={160}>
+                <ul className="mt-6 flex flex-wrap gap-2">
+                  {club.programs.map((p) => {
+                    const reward = rewardShort(p.rewardType, p.rewardValue, true);
+                    return (
+                      <li key={p.id} style={{ border: `1px solid ${withAlpha(colors[welcome.tone].fg, 0.3)}` }} className="rounded-full px-4 py-2 text-sm font-semibold">
+                        {p.name.toLowerCase().includes(reward.toLowerCase()) ? p.name : `${p.name} · ${reward}`}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Reveal>
+            )}
+            {welcome.buttonLabel && (
+              <Reveal delay={220}>
+                <div className="mt-8">
+                  <ToneButton colors={colors} tone={welcome.tone} onClick={goBenefits}>
+                    {welcome.buttonLabel}
+                    <Arrow />
+                  </ToneButton>
                 </div>
               </Reveal>
             )}
           </div>
-          <Character src={char(0)} className="bottom-5 right-3 w-28 sm:right-10 sm:w-44 md:w-52" />
+          <Character src={char(0)} className="bottom-4 right-3 w-24 sm:right-10 sm:w-40 md:w-48" />
         </Section>
       )}
 
-      {showTimeline && (
-        <Section tone={timeline.tone} colors={colors} className="pb-24">
-          <div className="mx-auto max-w-3xl">
-            <Reveal>
-              <h2 className={H + " mb-12 text-center text-4xl font-extrabold leading-[1.05] sm:text-5xl"}>{timeline.title || "Nuestra historia"}</h2>
-            </Reveal>
-            <ol className="relative">
-              <span aria-hidden style={{ backgroundColor: withAlpha(colors[timeline.tone].fg, 0.18) }} className="absolute bottom-2 left-[11px] top-2 w-0.5 -translate-x-1/2 md:left-1/2" />
-              {timeline.items.map((it, i) => (
-                <li key={i} className="relative pb-12 pl-10 last:pb-0 md:grid md:grid-cols-2 md:gap-16 md:pl-0">
-                  <span
-                    aria-hidden
-                    style={{ backgroundColor: colors[timeline.tone].highlight, borderColor: colors[timeline.tone].bg }}
-                    className="absolute left-[11px] top-1.5 h-[22px] w-[22px] -translate-x-1/2 rounded-full border-4 md:left-1/2"
-                  />
-                  <Reveal className={i % 2 === 0 ? "md:col-start-1 md:text-right" : "md:col-start-2"} delay={i % 2 === 0 ? 0 : 60}>
-                    {it.year && (
-                      <p style={{ color: colors[timeline.tone].highlight }} className={H + " text-4xl font-extrabold leading-none sm:text-5xl"}>
-                        {it.year}
-                      </p>
-                    )}
-                    {it.title && <h3 className="mt-2 text-xl font-bold">{it.title}</h3>}
-                    {it.text && (
-                      <p style={{ color: colors[timeline.tone].muted }} className="mt-2 whitespace-pre-line text-sm leading-relaxed sm:text-base">
-                        {it.text}
-                      </p>
-                    )}
-                    {it.imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={it.imageUrl} alt="" loading="lazy" decoding="async" className="mt-4 aspect-[4/3] w-full rounded-2xl object-cover" />
-                    )}
-                  </Reveal>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <Character src={char(1)} className="right-2 top-3 w-20 sm:right-8 sm:top-6 sm:w-32" />
-        </Section>
-      )}
-
-      {showMoments && (
-        <Section tone={moments.tone} colors={colors} className="px-0 sm:px-6">
+      {showAccess && (
+        <Section id="club-accesos" tone={content.access.tone} colors={colors}>
           <div className="mx-auto max-w-5xl">
-            {moments.title && (
+            {content.access.title && (
               <Reveal>
-                <h2 className={H + " mb-10 px-6 text-center text-4xl font-extrabold leading-[1.05] sm:px-0 sm:text-5xl"}>{moments.title}</h2>
+                <h2 className={H + " mb-8 text-3xl font-extrabold leading-[1.05] sm:text-4xl"}>{content.access.title}</h2>
               </Reveal>
             )}
-            <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 pb-2 [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 md:grid-cols-3 [&::-webkit-scrollbar]:hidden">
-              {moments.items.map((m, i) => (
-                <Reveal key={i} variant="zoom" delay={i * 70} className="w-[78%] shrink-0 snap-center sm:w-auto">
-                  <figure className="relative aspect-[4/5] overflow-hidden rounded-3xl">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={m.imageUrl} alt={m.caption} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 hover:scale-105 motion-reduce:transform-none" />
-                    {m.caption && (
-                      <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-4 pt-12 text-sm font-semibold text-white">
-                        {m.caption}
-                      </figcaption>
-                    )}
-                  </figure>
-                </Reveal>
-              ))}
+            <div className="grid gap-4 md:grid-cols-3">
+              {cards.map((c, i) => {
+                const t = colors[content.access.tone];
+                return (
+                  <Reveal key={c.tab} delay={i * 90}>
+                    <button
+                      type="button"
+                      onClick={() => onGo(c.tab)}
+                      style={{ border: `1.5px solid ${withAlpha(t.fg, 0.22)}`, backgroundColor: withAlpha(t.fg, 0.05) }}
+                      className="group flex w-full items-center gap-4 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none"
+                    >
+                      <span style={{ backgroundColor: withAlpha(t.highlight, 0.14), color: t.highlight }} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl">
+                        {c.icon}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={H + " block text-xl font-extrabold leading-tight"}>{c.label}</span>
+                        <span style={{ color: t.muted }} className="mt-1 flex items-center gap-1.5 text-sm">
+                          {!access.loggedIn && <Lock />}
+                          {c.text}
+                        </span>
+                      </span>
+                      <span style={{ color: t.highlight }} className="shrink-0 transition group-hover:translate-x-1 motion-reduce:transform-none">
+                        <Arrow />
+                      </span>
+                    </button>
+                  </Reveal>
+                );
+              })}
             </div>
           </div>
         </Section>
       )}
 
-      {showBenefits && (
-        <Section tone={benefits.tone} colors={colors} className="pb-28">
-          <div className="mx-auto max-w-5xl">
-            <Reveal>
-              <div className="flex items-center gap-3">
-                <BlendCoin size={34} />
-                <p style={{ color: colors[benefits.tone].highlight }} className="text-xs font-bold uppercase tracking-[0.2em]">
-                  Beneficios del Club
-                </p>
-              </div>
-              {benefits.title && <h2 className={H + " mt-4 text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>{benefits.title}</h2>}
-              {benefits.text && (
-                <p style={{ color: colors[benefits.tone].muted }} className="mt-5 max-w-2xl whitespace-pre-line text-base leading-relaxed sm:text-lg">
-                  {benefits.text}
-                </p>
-              )}
-            </Reveal>
-
-            {benefits.items.length > 0 && (
-              <div className="mt-10 grid gap-4 md:grid-cols-3">
-                {benefits.items.map((b, i) => (
-                  <Reveal key={i} delay={i * 100}>
-                    <div style={{ border: `1px solid ${withAlpha(colors[benefits.tone].fg, 0.2)}`, backgroundColor: withAlpha(colors[benefits.tone].fg, 0.06) }} className="h-full rounded-3xl p-6">
-                      <p style={{ color: colors[benefits.tone].highlight }} className={H + " text-5xl font-extrabold leading-none"}>
-                        {String(i + 1).padStart(2, "0")}
-                      </p>
-                      {b.title && <h3 className="mt-4 text-xl font-bold">{b.title}</h3>}
-                      {b.text && (
-                        <p style={{ color: colors[benefits.tone].muted }} className="mt-2 text-sm leading-relaxed sm:text-base">
-                          {b.text}
-                        </p>
-                      )}
-                    </div>
-                  </Reveal>
-                ))}
-              </div>
-            )}
-
-            {club.programs.length > 0 && (
-              <Reveal delay={120}>
-                <ul className="mt-6 flex flex-wrap gap-2">
-                  {club.programs.map((p) => (
-                    <li
-                      key={p.id}
-                      style={{ border: `1px solid ${withAlpha(colors[benefits.tone].fg, 0.3)}` }}
-                      className="rounded-full px-4 py-2 text-sm font-semibold"
-                    >
-                      {p.name.toLowerCase().includes(rewardShort(p.rewardType, p.rewardValue, true).toLowerCase()) ? p.name : `${p.name} · ${rewardShort(p.rewardType, p.rewardValue, true)}`}
-                    </li>
-                  ))}
-                </ul>
+      {showAbout && (
+        <Section tone={about.tone} colors={colors}>
+          {/* En celular: título, foto, texto y botón, en ese orden. En computadora: texto a la izquierda y foto a la derecha. */}
+          <div className={"mx-auto grid max-w-5xl gap-x-12 gap-y-8 " + (about.imageUrl ? "md:grid-cols-2" : "")}>
+            <div className="md:col-start-1 md:row-start-1 md:self-end">
+              <Reveal>
+                {about.eyebrow && (
+                  <p style={{ color: colors[about.tone].highlight }} className="mb-3 text-xs font-bold uppercase tracking-[0.2em]">
+                    {about.eyebrow}
+                  </p>
+                )}
+                {about.title && <h2 className={H + " text-4xl font-extrabold leading-[1.05] sm:text-5xl"}>{about.title}</h2>}
+              </Reveal>
+            </div>
+            {about.imageUrl && (
+              <Reveal variant="zoom" delay={80} className="md:col-start-2 md:row-span-2 md:row-start-1 md:self-center">
+                <div className="relative mx-auto w-full max-w-md">
+                  <div aria-hidden style={{ backgroundColor: colors[about.tone].highlight }} className="absolute inset-0 translate-x-3 translate-y-3 rounded-3xl sm:translate-x-4 sm:translate-y-4" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={about.imageUrl} alt="" loading="lazy" decoding="async" className="relative aspect-[4/3] w-full rounded-3xl object-cover md:aspect-[4/5]" />
+                </div>
               </Reveal>
             )}
-
-            <Reveal delay={160}>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <ToneButton colors={colors} tone={benefits.tone} onClick={() => onGo("coins")}>
-                  Ver mis coins
-                </ToneButton>
-                <ToneButton colors={colors} tone={benefits.tone} outline onClick={() => onGo("premios")}>
-                  Ver mis premios
-                </ToneButton>
-              </div>
-            </Reveal>
+            <div className="md:col-start-1 md:row-start-2 md:self-start">
+              {aboutText && (
+                <Reveal delay={100}>
+                  <p style={{ color: colors[about.tone].muted }} className="whitespace-pre-line text-base leading-relaxed sm:text-lg">
+                    {aboutText}
+                  </p>
+                </Reveal>
+              )}
+              {about.buttonLabel && hasClubHistory(content) && (
+                <Reveal delay={180}>
+                  <div className="mt-7">
+                    <ToneButton colors={colors} tone={about.tone} onClick={() => onGo("historia")}>
+                      {about.buttonLabel}
+                      <Arrow />
+                    </ToneButton>
+                  </div>
+                </Reveal>
+              )}
+            </div>
           </div>
-          <Character src={char(2)} className="bottom-4 right-2 w-28 sm:right-12 sm:w-40" />
+          <Character src={char(1)} className="-bottom-1 right-2 w-20 sm:right-8 sm:w-32" />
         </Section>
       )}
 
       {showClosing && (
-        <Section tone={closing.tone} colors={colors} className="pb-28 text-center">
-          <div ref={closingRef} className="mx-auto max-w-2xl">
+        <section
+          style={closing.imageUrl ? { backgroundColor: "#000", color: "#fff" } : { backgroundColor: colors[closing.tone].bg, color: colors[closing.tone].fg }}
+          className="relative overflow-hidden px-6 pb-28 pt-24 text-center sm:py-32"
+        >
+          {closing.imageUrl && (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={closing.imageUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/35" />
+            </>
+          )}
+          <div ref={closingRef} className="relative mx-auto max-w-2xl">
             <Reveal variant="zoom">
-              {club.iconUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={club.iconUrl} alt="" loading="lazy" decoding="async" className="mx-auto mb-6 h-16 w-16 rounded-2xl object-cover" />
-              )}
               {closing.title && <h2 className={H + " text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>{closing.title}</h2>}
               {closing.text && (
-                <p style={{ color: colors[closing.tone].muted }} className="mt-5 whitespace-pre-line text-base leading-relaxed sm:text-lg">
-                  {closing.text}
+                <p style={{ color: closing.imageUrl ? "rgba(255,255,255,0.85)" : colors[closing.tone].muted }} className="mt-5 whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl">
+                  {plainClubText(closing.text)}
                 </p>
               )}
               <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                <ToneButton colors={colors} tone={closing.tone} href={`/${tenantSlug}/menu`}>
+                <ToneButton colors={colors} tone={closing.imageUrl ? "dark" : closing.tone} href={`/${tenantSlug}/menu`}>
                   {closing.buttonLabel || "Volver a pedir"}
                 </ToneButton>
                 {club.instagramHandle && (
@@ -338,8 +359,124 @@ export default function ClubLanding({
               </div>
             </Reveal>
           </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function BackButton({ color, onClick }: { color: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{ border: `2px solid ${withAlpha(color, 0.4)}`, color }}
+      className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none"
+    >
+      <span className="rotate-180">
+        <Arrow />
+      </span>
+      Volver al Inicio
+    </button>
+  );
+}
+
+// Vista secundaria: la historia completa, en capítulos con foto y textos cortos. Siempre con un regreso claro
+// al Inicio (arriba y al final).
+export function ClubHistory({
+  club,
+  headingClass,
+  onBack,
+}: {
+  club: PublicClubDTO;
+  headingClass: string;
+  onBack: () => void;
+}) {
+  const { history } = club.content;
+  const colors = clubToneColors(club.content.style, club.accent);
+  const t = colors[history.tone];
+  const H = headingClass;
+  const chars = club.characters;
+  const momentsTone: ClubTone = history.tone === "dark" ? "light" : "dark";
+  const endTone: ClubTone = history.moments.length > 0 ? momentsTone : history.tone;
+
+  return (
+    <div>
+      <Section tone={history.tone} colors={colors} className="pb-24">
+        <div className="mx-auto max-w-3xl">
+          <div className="mb-8">
+            <BackButton color={t.fg} onClick={onBack} />
+          </div>
+          <Reveal>
+            <h2 className={H + " text-4xl font-extrabold leading-[1.05] sm:text-6xl"}>{history.title || "Nuestra historia"}</h2>
+            {history.text && (
+              <p style={{ color: t.muted }} className="mt-5 whitespace-pre-line text-base leading-relaxed sm:text-lg">
+                {plainClubText(history.text)}
+              </p>
+            )}
+          </Reveal>
+
+          {history.chapters.length > 0 && (
+            <ol className="relative mt-14">
+              <span aria-hidden style={{ backgroundColor: withAlpha(t.fg, 0.18) }} className="absolute bottom-2 left-[11px] top-2 w-0.5 -translate-x-1/2 md:left-1/2" />
+              {history.chapters.map((it, i) => (
+                <li key={i} className="relative pb-14 pl-10 last:pb-0 md:grid md:grid-cols-2 md:gap-16 md:pl-0">
+                  <span aria-hidden style={{ backgroundColor: t.highlight, borderColor: t.bg }} className="absolute left-[11px] top-1.5 h-[22px] w-[22px] -translate-x-1/2 rounded-full border-4 md:left-1/2" />
+                  <Reveal className={i % 2 === 0 ? "md:col-start-1 md:text-right" : "md:col-start-2"}>
+                    {it.label && (
+                      <p style={{ color: t.highlight }} className={H + " text-sm font-extrabold uppercase tracking-[0.2em]"}>
+                        {it.label}
+                      </p>
+                    )}
+                    {it.title && <h3 className={H + " mt-1 text-3xl font-extrabold leading-tight sm:text-4xl"}>{it.title}</h3>}
+                    {it.text && (
+                      <p style={{ color: t.muted }} className="mt-2 whitespace-pre-line text-base leading-relaxed">
+                        {plainClubText(it.text)}
+                      </p>
+                    )}
+                    {it.imageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={it.imageUrl} alt="" loading="lazy" decoding="async" className="mt-4 aspect-[4/3] w-full rounded-2xl object-cover" />
+                    )}
+                  </Reveal>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        {chars.length > 0 && <Character src={chars[0]} className="right-2 top-3 w-20 sm:right-8 sm:top-6 sm:w-32" />}
+      </Section>
+
+      {history.moments.length > 0 && (
+        <Section tone={momentsTone} colors={colors} className="px-0 sm:px-6">
+          <div className="mx-auto max-w-5xl">
+            {history.momentsTitle && (
+              <Reveal>
+                <h2 className={H + " mb-8 px-6 text-center text-4xl font-extrabold leading-[1.05] sm:px-0 sm:text-5xl"}>{history.momentsTitle}</h2>
+              </Reveal>
+            )}
+            <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 pb-2 [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 md:grid-cols-3 [&::-webkit-scrollbar]:hidden">
+              {history.moments.map((m, i) => (
+                <Reveal key={i} variant="zoom" delay={i * 70} className="w-[78%] shrink-0 snap-center sm:w-auto">
+                  <figure className="relative aspect-[4/5] overflow-hidden rounded-3xl">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={m.imageUrl} alt={m.caption} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                    {m.caption && (
+                      <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-4 pt-12 text-sm font-semibold text-white">
+                        {m.caption}
+                      </figcaption>
+                    )}
+                  </figure>
+                </Reveal>
+              ))}
+            </div>
+          </div>
         </Section>
       )}
+
+      <section style={{ backgroundColor: colors[endTone].bg }} className="flex justify-center px-6 pb-28 pt-6">
+        <BackButton color={colors[endTone].fg} onClick={onBack} />
+      </section>
     </div>
   );
 }

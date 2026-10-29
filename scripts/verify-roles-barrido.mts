@@ -46,7 +46,7 @@ try {
   const pages = files
     .filter((f) => /[\\/]page\.tsx$/.test(f))
     .map((f) => urlOf(f, /\/?page\.tsx$/) || "/")
-    .filter((u) => u === "/comanda" || u === "/inicio" || u.startsWith("/admin"));
+    .filter((u) => u === "/comanda" || u === "/inicio" || u === "/vista-previa-club" || u.startsWith("/admin"));
 
   const hash = await bcrypt.hash("zz-pass-1234", 10);
   const t = await prisma.tenant.create({ data: { slug: `zz-barrido-${stamp}`, name: "zz barrido", settings: { create: { storeName: "Local" } } } });

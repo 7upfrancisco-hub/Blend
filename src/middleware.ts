@@ -23,6 +23,8 @@ export const config = {
     "/admin/:path*",
     "/inicio",
     "/comanda/:path*",
+    // Vista previa del Club (se abre dentro del panel): con sesión de gerente, como /admin.
+    "/vista-previa-club",
     "/api/admin/:path*",
     "/api/orders/:path*",
     "/blend-admin/:path*",

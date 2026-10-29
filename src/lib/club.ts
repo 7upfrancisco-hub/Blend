@@ -6,6 +6,7 @@ import { isLoyaltyEnabled, publicLoyaltyPrograms } from "@/lib/loyalty";
 import { publicSurprises } from "@/lib/loyalty-surprise-panel";
 import { DEFAULT_THEME_COLOR, isValidHex } from "@/lib/theme-color";
 import {
+  CLUB_CONTENT_VERSION,
   CLUB_KEY,
   CLUB_TITLE_MAX,
   isClubImageUrl,
@@ -76,8 +77,8 @@ export function parseClubSettings(body: unknown): { ok: true; data: ClubSettings
 }
 
 export async function saveClubSettings(tenantId: string, data: ClubSettingsDTO): Promise<ClubSettingsDTO> {
-  // `version: 1` marca que el local ya guardó la landing: desde ahí valen sus secciones y no lo de antes.
-  const content = { version: 1, ...data.content } as unknown as Prisma.InputJsonValue;
+  // La versión marca que el local ya guardó la landing: desde ahí valen sus secciones y no lo de antes.
+  const content = { version: CLUB_CONTENT_VERSION, ...data.content } as unknown as Prisma.InputJsonValue;
   const row = await prisma.clubSettings.upsert({
     where: { tenantId },
     create: { tenantId, enabled: data.enabled, title: data.title, content },
@@ -100,6 +101,8 @@ export interface PublicClubDTO {
   content: ClubContent;
   // Personajes decorativos: los del Club o, si no cargó ninguno, las imágenes del pie de la carta.
   characters: string[];
+  // Las imágenes del pie de la carta (lo que se usa de personajes si el Club no tiene propios).
+  footerCharacters: string[];
   // Color de la marca (Personalización).
   accent: string;
   programs: NonNullable<Awaited<ReturnType<typeof publicLoyaltyPrograms>>>;
@@ -108,6 +111,16 @@ export interface PublicClubDTO {
 
 export async function getPublicClub(tenantId: string, tenantName: string): Promise<PublicClubDTO | null> {
   if (!(await isClubEnabled(tenantId))) return null;
+  return buildClubDTO(tenantId, tenantName);
+}
+
+// Lo mismo que ve el público, pero sin exigir que el Club esté publicado: es lo que usa la vista previa del
+// panel (el gerente mira cómo queda antes de prenderlo).
+export async function getPreviewClub(tenantId: string, tenantName: string): Promise<PublicClubDTO> {
+  return buildClubDTO(tenantId, tenantName);
+}
+
+async function buildClubDTO(tenantId: string, tenantName: string): Promise<PublicClubDTO> {
   const [club, settings, programs, surprises] = await Promise.all([
     getClubSettings(tenantId),
     prisma.settings.findUnique({
@@ -134,6 +147,7 @@ export async function getPublicClub(tenantId: string, tenantName: string): Promi
     title: club.title,
     content: club.content,
     characters: club.content.characters.length > 0 ? club.content.characters : fallbackCharacters,
+    footerCharacters: fallbackCharacters,
     accent: isValidHex(settings?.themeColor) ? settings!.themeColor! : DEFAULT_THEME_COLOR,
     programs: programs ?? [],
     surprises,

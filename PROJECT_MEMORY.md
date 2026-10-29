@@ -3218,3 +3218,11 @@ Rediseño de la pestaña Inicio como landing de marca, reutilizable por cualquie
 - **Piezas:** `src/lib/club-shared.ts` (modelo, normalización tolerante, validación estricta, colores), `club.ts`, `src/app/[tenant]/club/club-landing.tsx`, `src/components/Reveal.tsx` (aparición al desplazarse, respeta reducir movimiento), keyframes `club-float` en `globals.css`, panel `/admin/club` rehecho. La página del servidor carga el contenido (sin pantalla de "Cargando").
 - **"Volver a pedir":** pastilla flotante chica; se esconde mientras se ve el cierre (que trae su botón). El selector de tema se oculta en Inicio.
 - **Pruebas:** `scripts/verify-club.mts` (88 chequeos), barrido de roles y `verify-surprise.mts` OK.
+
+### Club: Inicio v2 según el PDF "Inicio y Quiénes somos" (2026-10-28)
+Reorganiza el Inicio: banner, bienvenida (qué gana el cliente), accesos tocables a Mis coins / Mis premios / Mis compras (con resumen si hay sesión, candado si no), "¿Quiénes somos?" breve con foto y botón, y cierre de marca con imagen. La historia pasa a una **vista secundaria** (`tab "historia"`, componente `ClubHistory`) con capítulos y "Volver al Inicio". Sin cambios de esquema: `ClubSettings.content` pasa a `version: 2`; lo guardado antes (v1, o `story`/`gallery` sin landing) se acomoda solo al leer (`resolveClubContent`) y no se borra.
+- **Markdown:** `plainClubText` limpia `##`, `**`, viñetas, enlaces y código al mostrar (el texto real de Rowlys traía "## NUESTRA HISTORIA"). Lo guardado no se toca.
+- **Vista previa:** `/vista-previa-club` (en el matcher del middleware, solo gerente) dentro de un marco en `/admin/club`; recibe por `postMessage` lo que se edita sin guardar, en celular o computadora. El barrido de roles la incluye.
+- **Panel:** secciones Banner, Bienvenida, Accesos, ¿Quiénes somos?, Historia (capítulos + fotos), Cierre, Personajes, Estilo; interruptor por sección y fondo oscuro/marca/claro.
+- **Pruebas:** `verify-club.mts` (101 chequeos), barrido de roles y `verify-surprise.mts` OK.
+- **Pendiente del usuario:** cargar contenido y fotos reales de Rowlys desde el panel (el texto del PDF aún no se cargó en su Club).
