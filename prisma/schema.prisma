@@ -1769,6 +1769,9 @@ model ClubSettings {
   story     String   @default("")
   // Lista ordenada de URLs de imágenes (columna Json, se filtra a strings al leer).
   gallery   Json     @default("[]")
+  // Landing de Inicio (secciones, línea de tiempo, personajes, colores y tipografía); ver
+  // src/lib/club-shared.ts. Vacío = se usan `story` y `gallery`, que son lo que se guardaba antes.
+  content   Json     @default("{}")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

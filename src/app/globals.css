@@ -80,3 +80,18 @@ html[data-store-theme="light"] .storefront {
 .storefront textarea::placeholder {
   color: rgb(var(--s-muted));
 }
+
+/* Club: los personajes decorativos flotan apenas. Solo si el dispositivo no pidió reducir el movimiento. */
+@keyframes club-float {
+  from {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  to {
+    transform: translateY(-10px) rotate(1.5deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .club-float {
+    animation: club-float 4.5s ease-in-out infinite alternate;
+  }
+}

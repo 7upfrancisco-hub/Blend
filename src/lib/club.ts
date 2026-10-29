@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isIntegrationActive } from "@/lib/integrations";
 import { isLoyaltyEnabled, publicLoyaltyPrograms } from "@/lib/loyalty";
 import { publicSurprises } from "@/lib/loyalty-surprise-panel";
+import { DEFAULT_THEME_COLOR, isValidHex } from "@/lib/theme-color";
 import {
-  CLUB_GALLERY_MAX,
   CLUB_KEY,
-  CLUB_STORY_MAX,
   CLUB_TITLE_MAX,
+  isClubImageUrl,
+  parseClubContent,
+  resolveClubContent,
+  type ClubContent,
   type ClubOrderDTO,
   type ClubSettingsDTO,
 } from "@/lib/club-shared";
@@ -45,10 +49,8 @@ export async function clubGate(tenantId: string): Promise<NextResponse | null> {
   );
 }
 
-function galleryOf(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((u): u is string => typeof u === "string" && u.length > 0).slice(0, CLUB_GALLERY_MAX)
-    : [];
+function legacyGallery(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(isClubImageUrl) : [];
 }
 
 export async function getClubSettings(tenantId: string): Promise<ClubSettingsDTO> {
@@ -56,48 +58,35 @@ export async function getClubSettings(tenantId: string): Promise<ClubSettingsDTO
   return {
     enabled: row?.enabled ?? false,
     title: row?.title ?? "",
-    story: row?.story ?? "",
-    gallery: galleryOf(row?.gallery),
+    content: resolveClubContent(row?.content, row?.story ?? "", legacyGallery(row?.gallery)),
   };
 }
 
-// Valida y guarda lo que manda el panel. Las fotos tienen que ser imágenes ya subidas por la
-// propia subida del panel (una URL http/https o una ruta del sitio), nunca texto cualquiera.
+// Valida lo que manda el panel (interruptor, título y contenido de la landing).
 export function parseClubSettings(body: unknown): { ok: true; data: ClubSettingsDTO } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
   if (typeof b.enabled !== "boolean") return { ok: false, error: "Falta indicar si el Club está activado." };
   const title = typeof b.title === "string" ? b.title.trim() : "";
-  const story = typeof b.story === "string" ? b.story.trim() : "";
   if (title.length > CLUB_TITLE_MAX) {
     return { ok: false, error: `El título no puede pasar de ${CLUB_TITLE_MAX} caracteres.` };
   }
-  if (story.length > CLUB_STORY_MAX) {
-    return { ok: false, error: `La historia no puede pasar de ${CLUB_STORY_MAX} caracteres.` };
-  }
-  if (!Array.isArray(b.gallery) || b.gallery.some((u) => typeof u !== "string")) {
-    return { ok: false, error: "La galería no es válida." };
-  }
-  const gallery = (b.gallery as string[]).map((u) => u.trim()).filter(Boolean);
-  if (gallery.length > CLUB_GALLERY_MAX) {
-    return { ok: false, error: `La galería admite hasta ${CLUB_GALLERY_MAX} fotos.` };
-  }
-  if (gallery.some((u) => !/^(https?:\/\/|\/)/i.test(u) || u.length > 600)) {
-    return { ok: false, error: "Alguna foto de la galería no es válida." };
-  }
-  return { ok: true, data: { enabled: b.enabled, title, story, gallery } };
+  const content = parseClubContent(b.content);
+  if (!content.ok) return content;
+  return { ok: true, data: { enabled: b.enabled, title, content: content.content } };
 }
 
 export async function saveClubSettings(tenantId: string, data: ClubSettingsDTO): Promise<ClubSettingsDTO> {
+  // `version: 1` marca que el local ya guardó la landing: desde ahí valen sus secciones y no lo de antes.
+  const content = { version: 1, ...data.content } as unknown as Prisma.InputJsonValue;
   const row = await prisma.clubSettings.upsert({
     where: { tenantId },
-    create: { tenantId, ...data },
-    update: data,
+    create: { tenantId, enabled: data.enabled, title: data.title, content },
+    update: { enabled: data.enabled, title: data.title, content },
   });
   return {
     enabled: row.enabled,
     title: row.title,
-    story: row.story,
-    gallery: galleryOf(row.gallery),
+    content: resolveClubContent(row.content, row.story, legacyGallery(row.gallery)),
   };
 }
 
@@ -108,8 +97,11 @@ export interface PublicClubDTO {
   iconUrl: string | null;
   instagramHandle: string | null;
   title: string;
-  story: string;
-  gallery: string[];
+  content: ClubContent;
+  // Personajes decorativos: los del Club o, si no cargó ninguno, las imágenes del pie de la carta.
+  characters: string[];
+  // Color de la marca (Personalización).
+  accent: string;
   programs: NonNullable<Awaited<ReturnType<typeof publicLoyaltyPrograms>>>;
   surprises: Awaited<ReturnType<typeof publicSurprises>>;
 }
@@ -120,19 +112,29 @@ export async function getPublicClub(tenantId: string, tenantName: string): Promi
     getClubSettings(tenantId),
     prisma.settings.findUnique({
       where: { tenantId },
-      select: { storeName: true, coverImageUrl: true, iconUrl: true, instagramHandle: true },
+      select: {
+        storeName: true,
+        coverImageUrl: true,
+        iconUrl: true,
+        instagramHandle: true,
+        themeColor: true,
+        footerImageLeftUrl: true,
+        footerImageRightUrl: true,
+      },
     }),
     publicLoyaltyPrograms(tenantId),
     publicSurprises(tenantId),
   ]);
+  const fallbackCharacters = [settings?.footerImageRightUrl, settings?.footerImageLeftUrl].filter(isClubImageUrl);
   return {
     storeName: settings?.storeName || tenantName,
     coverImageUrl: settings?.coverImageUrl ?? null,
     iconUrl: settings?.iconUrl ?? null,
     instagramHandle: settings?.instagramHandle ?? null,
     title: club.title,
-    story: club.story,
-    gallery: club.gallery,
+    content: club.content,
+    characters: club.content.characters.length > 0 ? club.content.characters : fallbackCharacters,
+    accent: isValidHex(settings?.themeColor) ? settings!.themeColor! : DEFAULT_THEME_COLOR,
     programs: programs ?? [],
     surprises,
   };

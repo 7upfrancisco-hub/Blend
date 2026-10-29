@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import ThemeToggle from "@/components/ThemeToggle";
 import BlendCoin from "@/components/BlendCoin";
 import LoyaltyBars, { type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
 import SurpriseInfo from "@/components/SurpriseInfo";
+import ClubLanding from "./club-landing";
 import { fmtDay } from "@/lib/billing-shared";
 import {
   COINS_NOTE,
@@ -49,11 +50,21 @@ interface MyClub {
 const inputClass =
   "min-w-0 rounded-lg border border-line bg-surface-2 px-4 py-2 focus:border-accent focus:outline-none";
 
-export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
+export default function ClubClient({
+  tenantSlug,
+  club,
+  headingClass,
+}: {
+  tenantSlug: string;
+  // Contenido del Club, cargado por el servidor.
+  club: PublicClubDTO;
+  // Clase de la tipografía de los títulos (vacía = la de la carta).
+  headingClass: string;
+}) {
   const router = useRouter();
-  const [club, setClub] = useState<PublicClubDTO | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("inicio");
+  // La sección de cierre ya trae su botón: mientras se ve, la pastilla flotante se esconde.
+  const [closingVisible, setClosingVisible] = useState(false);
 
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -63,12 +74,6 @@ export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
   // Igual que en "Mis beneficios": si vuelve la entrada automática mientras el cliente ya envió el
   // formulario, la respuesta vieja no tiene que pisar a la nueva.
   const attempt = useRef(0);
-
-  useEffect(() => {
-    apiFetch<PublicClubDTO>(`/api/${tenantSlug}/club`)
-      .then(setClub)
-      .catch((err: ApiError) => setLoadError(err.message));
-  }, [tenantSlug]);
 
   async function load(p: string, e: string, auto = false) {
     const mine = ++attempt.current;
@@ -131,30 +136,6 @@ export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
     router.push(`/${tenantSlug}/menu`);
   }
 
-  if (loadError) {
-    return (
-      <div className="storefront min-h-screen">
-        <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-          <p className="text-sm text-muted">{loadError}</p>
-          <Link
-            href={`/${tenantSlug}/menu`}
-            className="rounded-lg bg-accent-solid px-5 py-3 font-semibold text-on-accent transition hover:bg-accent-solid-hover"
-          >
-            Ir a la carta
-          </Link>
-        </main>
-      </div>
-    );
-  }
-
-  if (!club) {
-    return (
-      <div className="storefront min-h-screen">
-        <p className="p-6 text-muted">Cargando...</p>
-      </div>
-    );
-  }
-
   const heading = club.title || `Club ${club.storeName}`;
   const available = me?.rewards.filter((r) => r.state === "AVAILABLE") ?? [];
   const pastRewards = me?.rewards.filter((r) => r.state !== "AVAILABLE") ?? [];
@@ -197,23 +178,26 @@ export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
   );
 
   return (
-    <div className="storefront min-h-screen pb-28">
-      <ThemeToggle />
+    <div className="storefront min-h-screen">
+      {/* En Inicio los colores son los de cada sección, así que el cambio de tema no aplica. */}
+      {tab !== "inicio" && <ThemeToggle />}
 
       {club.coverImageUrl ? (
-        <header className="relative h-44 overflow-hidden border-b border-line sm:h-60">
+        <header className="relative h-52 overflow-hidden border-b border-line sm:h-72">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={club.coverImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
           <div className="relative flex h-full flex-col justify-end px-6 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-white/80">{club.storeName}</p>
-            <h1 className="text-2xl font-bold text-white drop-shadow-sm sm:text-3xl">{heading}</h1>
+            <h1 className={headingClass + " text-3xl font-extrabold text-white drop-shadow-sm sm:text-4xl"}>{heading}</h1>
+            {club.content.tagline && <p className="mt-1 text-sm text-white/85 sm:text-base">{club.content.tagline}</p>}
           </div>
         </header>
       ) : (
         <header className="border-b border-line bg-surface px-6 py-6">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">{club.storeName}</p>
-          <h1 className="text-2xl font-bold text-accent sm:text-3xl">{heading}</h1>
+          <h1 className={headingClass + " text-3xl font-extrabold text-accent sm:text-4xl"}>{heading}</h1>
+          {club.content.tagline && <p className="mt-1 text-sm text-muted sm:text-base">{club.content.tagline}</p>}
         </header>
       )}
 
@@ -239,63 +223,15 @@ export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
         </div>
       </nav>
 
-      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-6">
-        {tab === "inicio" && (
-          <>
-            {club.story ? (
-              <section>
-                <h2 className="mb-2 text-lg font-bold text-fg">Nuestra historia</h2>
-                <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{club.story}</p>
-              </section>
-            ) : (
-              <section>
-                <h2 className="mb-2 text-lg font-bold text-fg">Bienvenido al Club</h2>
-                <p className="text-sm text-muted">
-                  Cada pedido te acerca a tus premios. Mirá tu avance en “Mis coins”.
-                </p>
-              </section>
-            )}
-
-            {club.gallery.length > 0 && (
-              <section>
-                <div className="grid grid-cols-2 gap-2">
-                  {club.gallery.map((url, i) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      key={`${i}-${url}`}
-                      src={url}
-                      alt=""
-                      loading="lazy"
-                      className={
-                        "w-full rounded-xl border border-line object-cover " +
-                        (i === 0 ? "col-span-2 aspect-[16/10]" : "aspect-square")
-                      }
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {club.instagramHandle && (
-              <a
-                href={`https://instagram.com/${club.instagramHandle.replace(/^@/, "")}`}
-                target="_blank"
-                rel="noreferrer"
-                className="self-start text-sm font-medium text-accent underline"
-              >
-                Seguinos en Instagram
-              </a>
-            )}
-
-            {club.surprises.length > 0 && <SurpriseInfo surprises={club.surprises} />}
-          </>
-        )}
-
-        {tab !== "inicio" && !me && identifyForm(
+      {tab === "inicio" ? (
+        <ClubLanding club={club} tenantSlug={tenantSlug} headingClass={headingClass} onGo={setTab} onClosingVisible={setClosingVisible} />
+      ) : (
+      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-6 py-6 pb-24">
+        {!me && identifyForm(
           tab === "coins" ? "tu avance" : tab === "premios" ? "tus premios" : "tus compras"
         )}
 
-        {tab !== "inicio" && me && (
+        {me && (
           <>
             <p className="text-sm text-muted">Hola, {me.firstName}</p>
 
@@ -357,6 +293,7 @@ export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
                     </ul>
                   </section>
                 )}
+                {club.surprises.length > 0 && <SurpriseInfo surprises={club.surprises} />}
                 <p className="text-xs text-muted">{COINS_NOTE}</p>
               </>
             )}
@@ -399,15 +336,22 @@ export default function ClubClient({ tenantSlug }: { tenantSlug: string }) {
           </>
         )}
       </main>
+      )}
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 px-6 py-3 backdrop-blur">
-        <Link
-          href={`/${tenantSlug}/menu`}
-          className="mx-auto block max-w-2xl rounded-xl bg-accent-solid px-4 py-3.5 text-center font-semibold text-on-accent shadow-lg transition hover:bg-accent-solid-hover"
-        >
-          Volver a pedir
-        </Link>
-      </div>
+      {/* Siempre a mano, pero chico: una pastilla flotante, no una barra que tape el contenido. */}
+      <Link
+        href={`/${tenantSlug}/menu`}
+        style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
+        className={
+          "fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-bold text-on-accent shadow-xl ring-2 ring-white transition duration-300 hover:bg-accent-solid-hover active:scale-95 " +
+          (tab === "inicio" && closingVisible ? "pointer-events-none translate-y-6 opacity-0" : "opacity-100")
+        }
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+        Volver a pedir
+      </Link>
     </div>
   );
 }
