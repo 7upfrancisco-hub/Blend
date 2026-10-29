@@ -14,6 +14,7 @@ import {
   CLUB_TITLE_MAX,
   CLUB_TONES,
   CLUB_TONE_LABELS,
+  clubParagraphs,
   DEFAULT_DARK,
   DEFAULT_LIGHT,
   clubToneColors,
@@ -42,6 +43,11 @@ const labelCls = "block text-sm font-medium text-neutral-700";
 const cardCls = "rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm";
 const smallBtn = "rounded border border-neutral-300 px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-30";
 const addBtn = "w-fit rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50";
+
+function splitAbout(text: string): [string, string] {
+  const ps = clubParagraphs(text);
+  return [ps[0] ?? "", ps[1] ?? ""];
+}
 
 function move<T>(list: T[], index: number, delta: -1 | 1): T[] {
   const j = index + delta;
@@ -231,6 +237,8 @@ export default function ClubClient() {
   const [enabled, setEnabled] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState<ClubContent | null>(null);
+  // Los dos párrafos de la presentación se editan por separado (y se guardan juntos, separados por una línea en blanco).
+  const [aboutP, setAboutP] = useState<[string, string]>(["", ""]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -252,6 +260,7 @@ export default function ClubClient() {
         setEnabled(club.enabled);
         setTitle(club.title);
         setContent(club.content);
+        setAboutP(splitAbout(club.content.about.text));
       })
       .catch((err: ApiError) => {
         setAvailable(false);
@@ -309,6 +318,7 @@ export default function ClubClient() {
       setEnabled(result.enabled);
       setTitle(result.title);
       setContent(result.content);
+      setAboutP(splitAbout(result.content.about.text));
       setDirty(false);
       setSavedAt(true);
     } catch (err) {
@@ -426,8 +436,33 @@ export default function ClubClient() {
         >
           <Field label="Pretítulo (opcional)" value={content.about.eyebrow} max={L.eyebrow} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, eyebrow: v } }))} />
           <Field label="Título" value={content.about.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, title: v } }))} />
-          <div>
-            <Field label="Texto breve" value={content.about.text} max={L.text} multiline rows={6} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, text: v } }))} />
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-neutral-500">Presentación: hasta {L.aboutParagraphs} párrafos cortos, {L.aboutParagraph} caracteres cada uno.</p>
+            {[0, 1].map((i) => (
+              <div key={i}>
+                <label className={labelCls}>{i === 0 ? "Párrafo 1" : "Párrafo 2 (opcional)"}</label>
+                <textarea
+                  value={aboutP[i]}
+                  maxLength={L.aboutParagraph}
+                  rows={3}
+                  placeholder={i === 0 ? "Quiénes son, en una o dos frases." : "Qué los hace distintos."}
+                  onChange={(e) => {
+                    const next: [string, string] = i === 0 ? [e.target.value, aboutP[1]] : [aboutP[0], e.target.value];
+                    setAboutP(next);
+                    patch((c) => ({ ...c, about: { ...c.about, text: next.map((p) => p.trim()).filter(Boolean).join("\n\n") } }));
+                  }}
+                  className={inputCls}
+                />
+                <p className={"mt-1 text-right text-xs " + (aboutP[i].length > L.aboutParagraph ? "text-red-600" : "text-neutral-400")}>
+                  {aboutP[i].length}/{L.aboutParagraph}
+                </p>
+              </div>
+            ))}
+            {aboutP.some((p) => p.length > L.aboutParagraph) && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Este texto es más largo que lo permitido. Acortalo a {L.aboutParagraph} caracteres por párrafo para poder guardar. En la página se muestran como máximo 2 párrafos.
+              </p>
+            )}
             <p className="text-xs text-neutral-400">{hint}</p>
           </div>
           <ImageField label="Foto" value={content.about.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, about: { ...c.about, imageUrl: u } }))} onError={setError2} />

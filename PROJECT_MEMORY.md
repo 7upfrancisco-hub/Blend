@@ -3226,3 +3226,7 @@ Reorganiza el Inicio: banner, bienvenida (qué gana el cliente), accesos tocable
 - **Panel:** secciones Banner, Bienvenida, Accesos, ¿Quiénes somos?, Historia (capítulos + fotos), Cierre, Personajes, Estilo; interruptor por sección y fondo oscuro/marca/claro.
 - **Pruebas:** `verify-club.mts` (101 chequeos), barrido de roles y `verify-surprise.mts` OK.
 - **Pendiente del usuario:** cargar contenido y fotos reales de Rowlys desde el panel (el texto del PDF aún no se cargó en su Club).
+
+### Club: presentación de 2 párrafos (2026-10-28)
+El bloque "¿Quiénes somos?" pasa a ser una presentación corta: hasta 2 párrafos de 280 caracteres (`CLUB_LIMITS.aboutParagraphs` / `aboutParagraph`, `clubParagraphs()` en `club-shared.ts`). El panel tiene dos campos con contador; el servidor rechaza más de 2 párrafos o uno más largo; al mostrar se usan como mucho 2. El texto viejo (sin landing guardada) pierde el título "## ..." y se ve con sus 2 primeros párrafos, sin cortar frases ni borrar lo guardado. `verify-club.mts`: 107 chequeos.
+- **Pendiente del usuario:** cargar (o aprobar que se cargue) el texto de 2 párrafos de Rowlys desde el panel; las fotos y capítulos también.

@@ -22,6 +22,9 @@ export const CLUB_LIMITS = {
   eyebrow: 40,
   headline: 90,
   text: 1200,
+  // La presentación ("¿Quiénes somos?") son hasta 2 párrafos cortos.
+  aboutParagraphs: 2,
+  aboutParagraph: 280,
   chapterLabel: 24,
   chapterTitle: 80,
   chapterText: 400,
@@ -120,6 +123,14 @@ export function plainClubText(input: string): string {
     .trim();
 }
 
+// Párrafos de un texto, separados por una línea en blanco, ya sin símbolos de edición.
+export function clubParagraphs(text: string): string[] {
+  return plainClubText(text)
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
 // --- Lectura tolerante (lo guardado puede venir incompleto o de una versión anterior) ----------------------
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -166,7 +177,8 @@ export function normalizeClubContent(raw: unknown): ClubContent {
       tone: tone(about.tone, d.about.tone),
       eyebrow: str(about.eyebrow, L.eyebrow),
       title: has(about, "title") ? str(about.title, L.headline) : d.about.title,
-      text: str(about.text, L.text),
+      // La presentación muestra como mucho 2 párrafos: si venía más texto, el resto no se usa.
+      text: clubParagraphs(str(about.text, L.text)).slice(0, L.aboutParagraphs).join("\n\n"),
       imageUrl: img(about.imageUrl),
       buttonLabel: has(about, "buttonLabel") ? str(about.buttonLabel, L.buttonLabel) : d.about.buttonLabel,
     },
@@ -240,7 +252,10 @@ function fromV1(raw: Record<string, unknown>): unknown {
 // el local lo pida.
 export function clubContentFromLegacy(story: string, gallery: string[]): ClubContent {
   const c = defaultClubContent();
-  c.about.text = plainClubText(story).slice(0, CLUB_LIMITS.text);
+  // El título de un texto viejo ("## NUESTRA HISTORIA…") ya lo pone la sección: se descarta, y de lo que sigue
+  // se usan los 2 primeros párrafos.
+  const body = story.replace(/^\s*#{1,6}[^\n]*\n+/, "");
+  c.about.text = clubParagraphs(body).slice(0, CLUB_LIMITS.aboutParagraphs).join("\n\n");
   c.history.moments = gallery.filter(isClubImageUrl).slice(0, CLUB_LIMITS.moments).map((imageUrl) => ({ imageUrl, caption: "" }));
   return c;
 }
@@ -272,7 +287,6 @@ export function parseClubContent(raw: unknown): { ok: true; content: ClubContent
     tooLong("El título de los accesos", rec(r.access).title, L.headline),
     tooLong("El pretítulo de Quiénes somos", rec(r.about).eyebrow, L.eyebrow),
     tooLong("El título de Quiénes somos", rec(r.about).title, L.headline),
-    tooLong("El texto de Quiénes somos", rec(r.about).text, L.text),
     tooLong("El botón de Quiénes somos", rec(r.about).buttonLabel, L.buttonLabel),
     tooLong("El título de la historia", rec(r.history).title, L.headline),
     tooLong("El texto de la historia", rec(r.history).text, L.chapterText),
@@ -281,6 +295,14 @@ export function parseClubContent(raw: unknown): { ok: true; content: ClubContent
     tooLong("El texto del cierre", rec(r.closing).text, L.chapterText),
     tooLong("El botón del cierre", rec(r.closing).buttonLabel, L.buttonLabel),
   ];
+  const aboutText = rec(r.about).text;
+  if (typeof aboutText === "string") {
+    const paragraphs = aboutText.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    if (paragraphs.length > L.aboutParagraphs) return { ok: false, error: `La presentación admite hasta ${L.aboutParagraphs} párrafos.` };
+    if (paragraphs.some((p) => p.length > L.aboutParagraph)) {
+      return { ok: false, error: `Cada párrafo de la presentación puede tener hasta ${L.aboutParagraph} caracteres.` };
+    }
+  }
   const lists: [string, unknown, number][] = [
     ["Los capítulos", rec(r.history).chapters, L.chapters],
     ["Las fotos", rec(r.history).moments, L.moments],

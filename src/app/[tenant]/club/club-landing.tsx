@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import BlendCoin from "@/components/BlendCoin";
-import { clubToneColors, plainClubText, readableOn, type ClubContent, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
+import { clubParagraphs, clubToneColors, plainClubText, readableOn, type ClubContent, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
 import { rewardShort } from "@/lib/loyalty-shared";
 import type { PublicClubDTO } from "@/lib/club";
 
@@ -160,7 +160,7 @@ export default function ClubLanding({
   const showAccess = content.access.enabled;
   const showAbout = about.enabled && !!(about.title || about.text || about.imageUrl);
   const showClosing = closing.enabled && !!(closing.title || closing.text || closing.imageUrl);
-  const aboutText = plainClubText(about.text);
+  const aboutParagraphs = clubParagraphs(about.text).slice(0, 2);
 
   const closingRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -299,11 +299,13 @@ export default function ClubLanding({
               </Reveal>
             )}
             <div className="md:col-start-1 md:row-start-2 md:self-start">
-              {aboutText && (
+              {aboutParagraphs.length > 0 && (
                 <Reveal delay={100}>
-                  <p style={{ color: colors[about.tone].muted }} className="whitespace-pre-line text-base leading-relaxed sm:text-lg">
-                    {aboutText}
-                  </p>
+                  <div style={{ color: colors[about.tone].muted }} className="flex flex-col gap-4 text-lg leading-relaxed sm:text-xl">
+                    {aboutParagraphs.map((p, i) => (
+                      <p key={i}>{p}</p>
+                    ))}
+                  </div>
                 </Reveal>
               )}
               {about.buttonLabel && hasClubHistory(content) && (
