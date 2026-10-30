@@ -4,15 +4,22 @@ import { prisma } from "@/lib/prisma";
 import { isIntegrationActive } from "@/lib/integrations";
 import { isLoyaltyEnabled, publicLoyaltyPrograms } from "@/lib/loyalty";
 import { publicSurprises } from "@/lib/loyalty-surprise-panel";
+import { getPublicMenu } from "@/lib/public-menu";
+import type { CategoryDTO } from "@/types";
 import { DEFAULT_THEME_COLOR, isValidHex } from "@/lib/theme-color";
 import {
   CLUB_CONTENT_VERSION,
   CLUB_KEY,
   CLUB_TITLE_MAX,
+  clubToday,
   isClubImageUrl,
+  isClubNewsLive,
   parseClubContent,
   resolveClubContent,
+  resolveClubFavorites,
   type ClubContent,
+  type ClubFavoriteDTO,
+  type ClubMovementDTO,
   type ClubOrderDTO,
   type ClubSettingsDTO,
 } from "@/lib/club-shared";
@@ -107,11 +114,17 @@ export interface PublicClubDTO {
   accent: string;
   programs: NonNullable<Awaited<ReturnType<typeof publicLoyaltyPrograms>>>;
   surprises: Awaited<ReturnType<typeof publicSurprises>>;
+  // Favoritos resueltos con la carta de hoy (precio y disponibilidad vigentes), en el orden elegido.
+  favorites: ClubFavoriteDTO[];
 }
 
 export async function getPublicClub(tenantId: string, tenantName: string): Promise<PublicClubDTO | null> {
   if (!(await isClubEnabled(tenantId))) return null;
-  return buildClubDTO(tenantId, tenantName);
+  const club = await buildClubDTO(tenantId, tenantName);
+  // El público solo recibe las novedades que ya se publicaron (los borradores y las programadas no salen del servidor).
+  const today = clubToday();
+  const news = club.content.world.news.filter((n) => isClubNewsLive(n, today));
+  return { ...club, content: { ...club.content, world: { ...club.content.world, news } } };
 }
 
 // Lo mismo que ve el público, pero sin exigir que el Club esté publicado: es lo que usa la vista previa del
@@ -139,7 +152,14 @@ async function buildClubDTO(tenantId: string, tenantName: string): Promise<Publi
     publicSurprises(tenantId),
   ]);
   const fallbackCharacters = [settings?.footerImageRightUrl, settings?.footerImageLeftUrl].filter(isClubImageUrl);
+  // La carta solo se consulta si hay favoritos elegidos y la sección está prendida.
+  const { favorites: fav } = club.content;
+  const favorites =
+    fav.enabled && fav.productIds.length > 0
+      ? resolveClubFavorites((await getPublicMenu(tenantId).catch(() => [])) as unknown as CategoryDTO[], fav.productIds)
+      : [];
   return {
+    favorites,
     storeName: settings?.storeName || tenantName,
     coverImageUrl: settings?.coverImageUrl ?? null,
     iconUrl: settings?.iconUrl ?? null,
@@ -152,6 +172,32 @@ async function buildClubDTO(tenantId: string, tenantName: string): Promise<Publi
     programs: programs ?? [],
     surprises,
   };
+}
+
+// Últimos movimientos de Fidelización del cliente, para el detalle del próximo beneficio. Solo lo que suma, se
+// anula, se desbloquea o se usa; sin las notas (que pueden nombrar a quien atendió).
+const MAX_CLUB_MOVEMENTS = 8;
+
+export async function getClubMovements(tenantId: string, customerId: string): Promise<ClubMovementDTO[]> {
+  const txs = await prisma.loyaltyTransaction.findMany({
+    where: { tenantId, customerId, type: { in: ["EARN", "REVERSAL", "ISSUE", "REDEEM"] } },
+    orderBy: { createdAt: "desc" },
+    take: MAX_CLUB_MOVEMENTS,
+    select: { id: true, type: true, amount: true, programId: true, orderId: true, createdAt: true },
+  });
+  const orderIds = [...new Set(txs.map((t) => t.orderId).filter((x): x is string => !!x))];
+  const orders = orderIds.length
+    ? await prisma.order.findMany({ where: { id: { in: orderIds }, tenantId }, select: { id: true, number: true } })
+    : [];
+  const numberOf = new Map(orders.map((o) => [o.id, o.number]));
+  return txs.map((t) => ({
+    id: t.id,
+    kind: t.type as ClubMovementDTO["kind"],
+    amount: t.amount,
+    programId: t.programId,
+    orderNumber: t.orderId ? (numberOf.get(t.orderId) ?? null) : null,
+    createdAt: t.createdAt.toISOString(),
+  }));
 }
 
 // Últimas compras del cliente para "Mis compras". Solo lo mínimo (ver ClubOrderDTO).

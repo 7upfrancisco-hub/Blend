@@ -128,6 +128,17 @@ export default function MenuClient({ tenantSlug }: { tenantSlug: string }) {
       .then((data) => {
         setCategories(data);
         if (data.length > 0) setActiveCategoryId(data[0].id);
+        // Enlace directo a un producto (por ejemplo, desde los favoritos del Club): se abre su detalle. Si ya no
+        // está a la venta, el cliente queda en la carta como siempre. Se saca el parámetro para que al volver
+        // atrás o recargar no se reabra solo.
+        const wanted = new URLSearchParams(window.location.search).get("producto");
+        if (wanted) {
+          const product = data.flatMap((c) => c.products).find((p) => p.id === wanted);
+          if (product) setDetailProduct(product);
+          const url = new URL(window.location.href);
+          url.searchParams.delete("producto");
+          window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        }
       })
       .catch((err: ApiError) => setError(err.message));
     apiFetch<StoreInfo>(`/api/${tenantSlug}/settings`)

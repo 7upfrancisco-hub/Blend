@@ -57,3 +57,20 @@ export function clearPendingClubReward(slug: string): void {
     /* ignore */
   }
 }
+
+// Avisa qué hizo el visitante (abrir una sección, tocar un favorito, ir a los premios, empezar un pedido, elegir un
+// premio) para que el local vea qué le interesa a sus clientes. No manda nada personal: solo el tipo de acción y, si
+// corresponde, la sección o el producto. Va con `sendBeacon` para que no se pierda aunque la página cambie justo
+// después (por ejemplo, al tocar un favorito). Nunca interrumpe: si algo falla, no pasa nada.
+export function trackClubEvent(slug: string, type: string, target = ""): void {
+  try {
+    const url = `/api/${slug}/club/event`;
+    const body = JSON.stringify({ type, target });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      if (navigator.sendBeacon(url, new Blob([body], { type: "application/json" }))) return;
+    }
+    void fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
+  } catch {
+    /* medir no es importante: sin red o sin permisos, se sigue igual */
+  }
+}

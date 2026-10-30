@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch, ApiError } from "@/lib/api-client";
@@ -8,6 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import BlendCoin from "@/components/BlendCoin";
 import LoyaltyBars, { type PendingEntry, type ProgressEntry } from "@/components/LoyaltyBars";
 import SurpriseInfo from "@/components/SurpriseInfo";
+import ClubVideo from "@/components/ClubVideo";
 import ClubLanding, { ClubHistory, type ClubAccessState, type ClubTab } from "./club-landing";
 import { fmtDay } from "@/lib/billing-shared";
 import {
@@ -21,10 +22,10 @@ import {
   loadLoyaltyIdentity,
   saveLoyaltyIdentity,
 } from "@/lib/loyalty-client";
-import { savePendingClubReward } from "@/lib/club-client";
-import { CLUB_ORDER_STATUS_LABEL, normalizeClubContent, type ClubOrderDTO } from "@/lib/club-shared";
+import { savePendingClubReward, trackClubEvent } from "@/lib/club-client";
+import { CLUB_ORDER_STATUS_LABEL, normalizeClubContent, resolveClubFavorites, type ClubEventType, type ClubMovementDTO, type ClubOrderDTO } from "@/lib/club-shared";
 import type { PublicClubDTO } from "@/lib/club";
-import { formatCurrency } from "@/types";
+import { formatCurrency, type CategoryDTO } from "@/types";
 
 // Club del local (integración "club"): la parte pública (historia y galería, sin identificarse) y
 // la privada (coins, premios y compras del cliente, con teléfono + email como en "Mis beneficios").
@@ -45,6 +46,7 @@ interface MyClub {
   pending: PendingEntry[];
   rewards: LoyaltyRewardDTO[];
   orders: ClubOrderDTO[];
+  movements: ClubMovementDTO[];
 }
 
 const inputClass =
@@ -82,6 +84,25 @@ export default function ClubClient({
   // Igual que en "Mis beneficios": si vuelve la entrada automática mientras el cliente ya envió el
   // formulario, la respuesta vieja no tiene que pisar a la nueva.
   const attempt = useRef(0);
+
+  // Vista previa: los favoritos que se están editando se resuelven con la carta de hoy (la misma que ve el público).
+  const [previewMenu, setPreviewMenu] = useState<CategoryDTO[] | null>(null);
+  useEffect(() => {
+    if (!preview) return;
+    apiFetch<CategoryDTO[]>(`/api/${tenantSlug}/menu`).then(setPreviewMenu).catch(() => setPreviewMenu([]));
+  }, [preview, tenantSlug]);
+  const favorites = useMemo(
+    () => (preview && previewMenu ? resolveClubFavorites(previewMenu, club.content.favorites.productIds) : club.favorites),
+    [preview, previewMenu, club.content.favorites.productIds, club.favorites]
+  );
+
+  // Mide qué se toca (sin datos personales). La vista previa del panel no mide.
+  const track = useCallback(
+    (type: ClubEventType, target = "") => {
+      if (!preview) trackClubEvent(tenantSlug, type, target);
+    },
+    [preview, tenantSlug]
+  );
 
   useEffect(() => {
     if (!preview) return;
@@ -153,6 +174,7 @@ export default function ClubClient({
   }
 
   function chooseReward(r: LoyaltyRewardDTO) {
+    track("reward_use");
     savePendingClubReward(tenantSlug, {
       rewardId: r.id,
       label: rewardShort(r.rewardType, r.rewardValue, true),
@@ -164,6 +186,12 @@ export default function ClubClient({
 
   const headingClass = preview && headingClasses ? (headingClasses[club.content.style.headingFont] ?? "") : initialHeadingClass;
   const heading = club.title || `Club ${club.storeName}`;
+
+  useEffect(() => {
+    if (tab === "historia" || tab === "coins" || tab === "premios" || tab === "compras") track("section_open", tab);
+    if (tab === "premios") track("rewards_visit");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   // Al cambiar de sección, se vuelve a la parte de arriba de esa sección (debajo del banner).
   useEffect(() => {
@@ -237,10 +265,13 @@ export default function ClubClient({
       {/* En Inicio los colores son los de cada sección, así que el cambio de tema no aplica. */}
       {tab !== "inicio" && tab !== "historia" && <ThemeToggle />}
 
-      {club.coverImageUrl ? (
-        <header className="relative h-52 overflow-hidden border-b border-line sm:h-72">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={club.coverImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      {club.coverImageUrl || club.content.banner.videoUrl ? (
+        <header className="relative h-52 overflow-hidden border-b border-line bg-neutral-900 sm:h-72">
+          {club.coverImageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={club.coverImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          )}
+          {club.content.banner.videoUrl && <ClubVideo key={club.content.banner.videoUrl} src={club.content.banner.videoUrl} />}
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
           <div className="relative flex h-full flex-col justify-end px-6 py-4">
             <p className="text-xs font-medium uppercase tracking-wide text-white/80">{club.storeName}</p>
@@ -269,7 +300,7 @@ export default function ClubClient({
             onClick={() => setTab(t.id)}
             aria-current={tab === t.id || (t.id === "inicio" && tab === "historia") ? "page" : undefined}
             className={
-              "shrink-0 rounded-full px-4 py-2 text-sm font-medium transition " +
+              "club-focus shrink-0 rounded-full px-4 py-2 text-sm font-medium transition " +
               (tab === t.id || (t.id === "inicio" && tab === "historia") ? "bg-accent-solid text-on-accent" : "text-muted hover:bg-surface-2 hover:text-fg")
             }
           >
@@ -280,7 +311,7 @@ export default function ClubClient({
       </nav>
 
       {tab === "inicio" ? (
-        <ClubLanding club={club} tenantSlug={tenantSlug} headingClass={headingClass} access={accessState} onGo={setTab} onClosingVisible={setClosingVisible} />
+        <ClubLanding club={club} tenantSlug={tenantSlug} headingClass={headingClass} access={accessState} me={me} loading={loading} favorites={favorites} preview={preview} track={track} onGo={setTab} onClosingVisible={setClosingVisible} />
       ) : tab === "historia" ? (
         <ClubHistory club={club} headingClass={headingClass} onBack={() => setTab("inicio")} />
       ) : (
@@ -399,9 +430,10 @@ export default function ClubClient({
       {/* Siempre a mano, pero chico: una pastilla flotante, no una barra que tape el contenido. */}
       <Link
         href={`/${tenantSlug}/menu`}
+        onClick={() => track("order_start")}
         style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
         className={
-          "fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-bold text-on-accent shadow-xl ring-2 ring-white transition duration-300 hover:bg-accent-solid-hover active:scale-95 " +
+          "club-focus fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-bold text-on-accent shadow-xl ring-2 ring-white transition duration-300 hover:bg-accent-solid-hover active:scale-95 " +
           (tab === "inicio" && closingVisible ? "pointer-events-none translate-y-6 opacity-0" : "opacity-100")
         }
       >

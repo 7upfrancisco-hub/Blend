@@ -75,6 +75,7 @@ model Tenant {
   fiscalInvoices         FiscalInvoice[]
   // Club (integración "club"): contenido de la página de marca del local.
   clubSettings           ClubSettings?
+  clubEvents             ClubEvent[]
   // Último número de pedido asignado a este local y el mes al que corresponde
   // (ver Order.number); al cambiar de mes la cuenta vuelve a 1.
   lastOrderNumber        Int                          @default(0)
@@ -1777,4 +1778,20 @@ model ClubSettings {
   content   Json     @default("{}")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Uso del Club (integración "club"): un renglón por cada cosa que hace un visitante (abrir una sección, tocar un
+// favorito, ir a los premios, empezar un pedido, elegir un premio). Sin datos personales: ni cliente, ni IP, ni
+// teléfono; solo qué se tocó y cuándo. Ver src/lib/club-events.ts.
+model ClubEvent {
+  id        String   @id @default(cuid())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId  String
+  // section_open | product_click | rewards_visit | order_start | reward_use
+  type      String
+  // La sección (o el id del producto) a la que se refiere; vacío si no aplica.
+  target    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
 }

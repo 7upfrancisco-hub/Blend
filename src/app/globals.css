@@ -95,3 +95,9 @@ html[data-store-theme="light"] .storefront {
     animation: club-float 4.5s ease-in-out infinite alternate;
   }
 }
+
+/* Club: el foco del teclado se ve siempre, con el color del texto de cada sección (sirve sobre fondo claro, oscuro o de la marca). */
+.club-focus:focus-visible {
+  outline: 3px solid var(--club-ring, currentColor);
+  outline-offset: 3px;
+}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { upload } from "@vercel/blob/client";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { downscaleImage, uploadImage } from "@/lib/image";
 import type { MyIntegrationsDTO } from "@/lib/integrations-shared";
@@ -12,6 +13,8 @@ import {
   CLUB_GALLERY_DIM,
   CLUB_LIMITS,
   CLUB_TITLE_MAX,
+  CLUB_VIDEO,
+  CLUB_SECTION_LABELS,
   CLUB_TONES,
   CLUB_TONE_LABELS,
   clubParagraphs,
@@ -19,6 +22,7 @@ import {
   DEFAULT_LIGHT,
   clubToneColors,
   type ClubContent,
+  type ClubSectionKey,
   type ClubSettingsDTO,
   type ClubTone,
 } from "@/lib/club-shared";
@@ -38,197 +42,37 @@ interface ClubAdminDTO extends ClubSettingsDTO {
 
 type Patch = (fn: (c: ClubContent) => ClubContent) => void;
 
-const inputCls = "mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
-const labelCls = "block text-sm font-medium text-neutral-700";
-const cardCls = "rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm";
-const smallBtn = "rounded border border-neutral-300 px-2 py-1 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-30";
-const addBtn = "w-fit rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50";
+import {
+  inputCls,
+  labelCls,
+  cardCls,
+  smallBtn,
+  addBtn,
+  splitAbout,
+  move,
+  Card,
+  Switch,
+  Field,
+  ToneSelect,
+  ImageField,
+  readVideoSeconds,
+  VideoField,
+  ListHeader,
+  MultiUpload,
+  ColorField,
+} from "./club-ui";
+import { FavoritesEditor, StatsCard, WorldEditor } from "./club-editors";
 
-function splitAbout(text: string): [string, string] {
-  const ps = clubParagraphs(text);
-  return [ps[0] ?? "", ps[1] ?? ""];
-}
-
-function move<T>(list: T[], index: number, delta: -1 | 1): T[] {
-  const j = index + delta;
-  if (j < 0 || j >= list.length) return list;
-  const next = [...list];
-  [next[index], next[j]] = [next[j], next[index]];
-  return next;
-}
-
-function Card({ title, hint, children, aside }: { title: string; hint?: string; children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <section className={cardCls}>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="font-bold text-navy-900">{title}</h3>
-          {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
-        </div>
-        {aside}
-      </div>
-      <div className="mt-4 flex flex-col gap-4">{children}</div>
-    </section>
-  );
-}
-
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={"relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition " + (checked ? "bg-brand-600" : "bg-neutral-300")}
-    >
-      <span className={"absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all " + (checked ? "left-[22px]" : "left-0.5")} />
-    </button>
-  );
-}
-
-function Field({ label, value, onChange, max, multiline = false, placeholder, rows = 4 }: { label: string; value: string; onChange: (v: string) => void; max: number; multiline?: boolean; placeholder?: string; rows?: number }) {
-  return (
-    <div>
-      <label className={labelCls}>{label}</label>
-      {multiline ? (
-        <textarea value={value} maxLength={max} rows={rows} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={inputCls} />
-      ) : (
-        <input value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={inputCls} />
-      )}
-      {multiline && <p className="mt-1 text-right text-xs text-neutral-400">{value.length}/{max}</p>}
-    </div>
-  );
-}
-
-function ToneSelect({ value, onChange }: { value: ClubTone; onChange: (v: ClubTone) => void }) {
-  return (
-    <label className="flex items-center gap-2 text-xs text-neutral-500">
-      Fondo
-      <select value={value} onChange={(e) => onChange(e.target.value as ClubTone)} className="rounded-lg border border-neutral-300 px-2 py-1 text-sm text-neutral-700">
-        {CLUB_TONES.map((t) => (
-          <option key={t} value={t}>
-            {CLUB_TONE_LABELS[t]}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-// Imagen con vista previa: sube (achicada) y devuelve la dirección. `contain` para recursos con transparencia.
-function ImageField({ label, value, onChange, dim, aspect = "aspect-[4/3]", contain = false, onError }: { label?: string; value: string; onChange: (url: string) => void; dim: number; aspect?: string; contain?: boolean; onError: (m: string | null) => void }) {
-  const [busy, setBusy] = useState(false);
-  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    onError(null);
-    setBusy(true);
-    try {
-      onChange(await uploadImage(await downscaleImage(file, dim), file.name));
-    } catch (err) {
-      onError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div>
-      {label && <label className={labelCls}>{label}</label>}
-      <div className="mt-1 flex items-center gap-3">
-        <div className={"w-28 shrink-0 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-100 " + aspect}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {value ? <img src={value} alt="" className={"h-full w-full " + (contain ? "object-contain" : "object-cover")} /> : <span className="flex h-full items-center justify-center text-[11px] text-neutral-400">Sin foto</span>}
-        </div>
-        <div className="flex flex-col items-start gap-1">
-          <label className={"cursor-pointer rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 " + (busy ? "pointer-events-none opacity-60" : "")}>
-            <input type="file" accept="image/*" onChange={pick} className="hidden" />
-            {busy ? "Subiendo..." : value ? "Cambiar" : "Subir foto"}
-          </label>
-          {value && (
-            <button type="button" onClick={() => onChange("")} className="text-xs font-medium text-red-600 hover:underline">
-              Quitar
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ListHeader({ index, count, onMove, onRemove, label }: { index: number; count: number; onMove: (d: -1 | 1) => void; onRemove: () => void; label: string }) {
-  return (
-    <div className="mb-3 flex items-center justify-between gap-2">
-      <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-        {label} {index + 1}
-      </span>
-      <div className="flex items-center gap-1">
-        <button type="button" onClick={() => onMove(-1)} disabled={index === 0} aria-label="Subir" className={smallBtn}>
-          ↑
-        </button>
-        <button type="button" onClick={() => onMove(1)} disabled={index === count - 1} aria-label="Bajar" className={smallBtn}>
-          ↓
-        </button>
-        <button type="button" onClick={onRemove} className="ml-2 text-xs font-medium text-red-600 hover:underline">
-          Quitar
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// Varias imágenes de una vez (las suma a la lista; el tope lo pone quien la usa).
-function MultiUpload({ max, dim, label, onUploaded, onError }: { max: number; dim: number; label: string; onUploaded: (urls: string[]) => void; onError: (m: string | null) => void }) {
-  const [busy, setBusy] = useState(false);
-  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []).slice(0, max);
-    e.target.value = "";
-    if (files.length === 0) return;
-    onError(null);
-    setBusy(true);
-    try {
-      const urls: string[] = [];
-      for (const file of files) urls.push(await uploadImage(await downscaleImage(file, dim), file.name));
-      onUploaded(urls);
-    } catch (err) {
-      onError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <label className={"inline-flex w-fit cursor-pointer items-center rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 " + (busy ? "pointer-events-none opacity-60" : "")}>
-      <input type="file" accept="image/*" multiple onChange={pick} className="hidden" />
-      {busy ? "Subiendo..." : label}
-    </label>
-  );
-}
-
-function ColorField({ label, value, fallback, onChange }: { label: string; value: string; fallback: string; onChange: (v: string) => void }) {
-  const shown = isValidHex(value) ? value : fallback;
-  return (
-    <div>
-      <label className={labelCls}>{label}</label>
-      <div className="mt-1 flex items-center gap-2">
-        <input type="color" value={shown} onChange={(e) => onChange(e.target.value)} className="h-10 w-12 cursor-pointer rounded border border-neutral-300 bg-white p-0.5" />
-        <span className="text-xs text-neutral-500">{value ? shown.toUpperCase() : "Por defecto"}</span>
-        {value && (
-          <button type="button" onClick={() => onChange("")} className="text-xs font-medium text-neutral-500 underline">
-            Restablecer
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const MAP: { label: string; tone: (c: ClubContent) => ClubTone; on: (c: ClubContent) => boolean }[] = [
-  { label: "Bienvenida", tone: (c) => c.welcome.tone, on: (c) => !!(c.welcome.headline || c.welcome.text || c.welcome.eyebrow) },
-  { label: "Accesos", tone: (c) => c.access.tone, on: (c) => c.access.enabled },
-  { label: "Quiénes somos", tone: (c) => c.about.tone, on: (c) => c.about.enabled && !!(c.about.title || c.about.text || c.about.imageUrl) },
-  { label: "Cierre", tone: (c) => c.closing.tone, on: (c) => c.closing.enabled && !!(c.closing.title || c.closing.text || c.closing.imageUrl) },
-];
+// Lo que mira el resumen de colores: el fondo de cada sección y si se muestra (apagada o vacía = no se ve).
+const MAP: Record<ClubSectionKey, { tone: (c: ClubContent) => ClubTone; on: (c: ClubContent) => boolean }> = {
+  welcome: { tone: (c) => c.welcome.tone, on: (c) => c.welcome.enabled && !!(c.welcome.headline || c.welcome.text || c.welcome.eyebrow) },
+  access: { tone: (c) => c.access.tone, on: (c) => c.access.enabled },
+  next: { tone: (c) => c.next.tone, on: (c) => c.next.enabled },
+  favorites: { tone: (c) => c.favorites.tone, on: (c) => c.favorites.enabled && c.favorites.productIds.length > 0 },
+  world: { tone: (c) => c.world.tone, on: (c) => c.world.enabled && !!(c.world.title || c.world.text || c.world.characters.length > 0 || c.world.news.length > 0 || c.world.photos.length > 0) },
+  about: { tone: (c) => c.about.tone, on: (c) => c.about.enabled && !!(c.about.title || c.about.text || c.about.imageUrl) },
+  closing: { tone: (c) => c.closing.tone, on: (c) => c.closing.enabled && !!(c.closing.title || c.closing.text || c.closing.imageUrl || c.closing.videoUrl) },
+};
 
 export default function ClubClient() {
   const [data, setData] = useState<ClubAdminDTO | null>(null);
@@ -359,6 +203,26 @@ export default function ClubClient() {
   const headingFont = content.style.headingFont ? findStorefrontFont(content.style.headingFont) : null;
   const setError2 = (m: string | null) => setError(m);
   const hint = "El texto se muestra tal cual lo escribís: no hace falta usar símbolos como ## o **.";
+  // Controles de una sección del Inicio: fondo, mostrar/ocultar y subir/bajar en el orden de la página.
+  const controls = (key: ClubSectionKey, index: number) => {
+    const name = CLUB_SECTION_LABELS[key];
+    const section = content[key];
+    const setSection = (change: Partial<{ tone: ClubTone; enabled: boolean }>) => patch((c) => ({ ...c, [key]: { ...c[key], ...change } }));
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <ToneSelect value={section.tone} onChange={(tone) => setSection({ tone })} />
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => patch((c) => ({ ...c, order: move(c.order, index, -1) }))} disabled={index === 0} aria-label={`Subir ${name}`} className={smallBtn}>
+            ↑
+          </button>
+          <button type="button" onClick={() => patch((c) => ({ ...c, order: move(c.order, index, 1) }))} disabled={index === content.order.length - 1} aria-label={`Bajar ${name}`} className={smallBtn}>
+            ↓
+          </button>
+        </div>
+        <Switch checked={section.enabled} onChange={(enabled) => setSection({ enabled })} label={`Mostrar ${name}`} />
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-3xl pb-28">
@@ -393,16 +257,18 @@ export default function ClubClient() {
             <p className={labelCls}>Orden y colores del Inicio</p>
             <div className="mt-2 flex overflow-hidden rounded-lg border border-neutral-200 text-[11px] font-semibold">
               <span className="flex-1 bg-neutral-800 px-2 py-2 text-center text-white">Banner</span>
-              {MAP.map((s) => {
-                const c = colors[s.tone(content)];
+              {content.order.map((key) => {
+                const c = colors[MAP[key].tone(content)];
                 return (
-                  <span key={s.label} style={{ backgroundColor: c.bg, color: c.fg, opacity: s.on(content) ? 1 : 0.3 }} className="flex-1 px-1 py-2 text-center">
-                    {s.label}
+                  <span key={key} style={{ backgroundColor: c.bg, color: c.fg, opacity: MAP[key].on(content) ? 1 : 0.3 }} className="flex-1 px-1 py-2 text-center">
+                    {CLUB_SECTION_LABELS[key]}
                   </span>
                 );
               })}
             </div>
-            <p className="mt-1 text-xs text-neutral-400">Las secciones apagadas o vacías no se muestran. “Historia” es una vista aparte, a la que se llega desde Quiénes somos.</p>
+            <p className="mt-1 text-xs text-neutral-400">
+              Las secciones apagadas o vacías no se muestran. Cada una se prende, se apaga y se sube o baja desde su tarjeta, acá abajo. “Historia” es una vista aparte, a la que se llega desde Quiénes somos.
+            </p>
           </div>
         </Card>
 
@@ -412,62 +278,127 @@ export default function ClubClient() {
             <input value={title} maxLength={CLUB_TITLE_MAX} onChange={(e) => { setTitle(e.target.value); touch(); }} placeholder="Ej.: Club Rowly’s" className={inputCls} />
           </div>
           <Field label="Bajada" value={content.tagline} max={L.tagline} placeholder="Ej.: Pedí, sumá y ganá" onChange={(v) => patch((c) => ({ ...c, tagline: v }))} />
+          <VideoField label="Video de fondo del banner (opcional)" value={content.banner.videoUrl} onChange={(u) => patch((c) => ({ ...c, banner: { ...c.banner, videoUrl: u } }))} onError={setError2} />
         </Card>
 
-        <Card title="Bienvenida al Club" hint="Lo primero debajo del banner: qué gana el cliente. Un título breve, una frase y un botón que lleva a los accesos. Se muestran también los programas de Fidelización activos." aside={<ToneSelect value={content.welcome.tone} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, tone: v } }))} />}>
-          <Field label="Pretítulo (opcional)" value={content.welcome.eyebrow} max={L.eyebrow} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, eyebrow: v } }))} />
-          <Field label="Título breve" value={content.welcome.headline} max={L.headline} placeholder="Bienvenido al Club" onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, headline: v } }))} />
-          <Field label="Frase de identidad" value={content.welcome.text} max={L.text} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, text: v } }))} />
-          <Field label="Texto del botón" value={content.welcome.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, buttonLabel: v } }))} />
-        </Card>
-
-        <Card
-          title="Accesos: Mis coins, Mis premios y Mis compras"
-          hint="Tres tarjetas tocables que abren cada sección. Con sesión muestran un resumen; sin sesión, un candado y “Ingresá para ver”."
-          aside={<div className="flex items-center gap-3"><ToneSelect value={content.access.tone} onChange={(v) => patch((c) => ({ ...c, access: { ...c.access, tone: v } }))} /><Switch checked={content.access.enabled} onChange={(v) => patch((c) => ({ ...c, access: { ...c.access, enabled: v } }))} label="Mostrar los accesos" /></div>}
-        >
-          <Field label="Título de la sección" value={content.access.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, access: { ...c.access, title: v } }))} />
-        </Card>
-
-        <Card
-          title="¿Quiénes somos?"
-          hint="Un bloque editorial corto con una foto real y un botón que abre tu historia (si cargaste capítulos, fotos o un texto en “Historia”)."
-          aside={<div className="flex items-center gap-3"><ToneSelect value={content.about.tone} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, tone: v } }))} /><Switch checked={content.about.enabled} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, enabled: v } }))} label="Mostrar Quiénes somos" /></div>}
-        >
-          <Field label="Pretítulo (opcional)" value={content.about.eyebrow} max={L.eyebrow} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, eyebrow: v } }))} />
-          <Field label="Título" value={content.about.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, title: v } }))} />
-          <div className="flex flex-col gap-3">
-            <p className="text-xs text-neutral-500">Presentación: hasta {L.aboutParagraphs} párrafos cortos, {L.aboutParagraph} caracteres cada uno.</p>
-            {[0, 1].map((i) => (
-              <div key={i}>
-                <label className={labelCls}>{i === 0 ? "Párrafo 1" : "Párrafo 2 (opcional)"}</label>
-                <textarea
-                  value={aboutP[i]}
-                  maxLength={L.aboutParagraph}
-                  rows={3}
-                  placeholder={i === 0 ? "Quiénes son, en una o dos frases." : "Qué los hace distintos."}
-                  onChange={(e) => {
-                    const next: [string, string] = i === 0 ? [e.target.value, aboutP[1]] : [aboutP[0], e.target.value];
-                    setAboutP(next);
-                    patch((c) => ({ ...c, about: { ...c.about, text: next.map((p) => p.trim()).filter(Boolean).join("\n\n") } }));
-                  }}
-                  className={inputCls}
-                />
-                <p className={"mt-1 text-right text-xs " + (aboutP[i].length > L.aboutParagraph ? "text-red-600" : "text-neutral-400")}>
-                  {aboutP[i].length}/{L.aboutParagraph}
-                </p>
-              </div>
-            ))}
-            {aboutP.some((p) => p.length > L.aboutParagraph) && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Este texto es más largo que lo permitido. Acortalo a {L.aboutParagraph} caracteres por párrafo para poder guardar. En la página se muestran como máximo 2 párrafos.
-              </p>
+        {content.order.map((key, i) => (
+          <Fragment key={key}>
+            {key === "welcome" && (
+              <Card title="Bienvenida al Club" hint="Qué gana el cliente al ser parte. Un título breve, una frase y un botón que lleva a los accesos. Se muestran también los programas de Fidelización activos." aside={controls("welcome", i)}>
+                <Field label="Pretítulo (opcional)" value={content.welcome.eyebrow} max={L.eyebrow} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, eyebrow: v } }))} />
+                <Field label="Título breve" value={content.welcome.headline} max={L.headline} placeholder="Bienvenido al Club" onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, headline: v } }))} />
+                <Field label="Frase de identidad" value={content.welcome.text} max={L.text} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, text: v } }))} />
+                <Field label="Texto del botón" value={content.welcome.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, buttonLabel: v } }))} />
+              </Card>
             )}
-            <p className="text-xs text-neutral-400">{hint}</p>
-          </div>
-          <ImageField label="Foto" value={content.about.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, about: { ...c.about, imageUrl: u } }))} onError={setError2} />
-          <Field label="Texto del botón" value={content.about.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, buttonLabel: v } }))} />
-        </Card>
+            {key === "access" && (
+              <Card
+                title="Accesos: Mis coins, Mis premios y Mis compras"
+                hint="Tres tarjetas tocables que abren cada sección. Con sesión muestran un resumen; sin sesión, un candado y “Ingresá para ver”."
+                aside={controls("access", i)}
+              >
+                <Field label="Título de la sección" value={content.access.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, access: { ...c.access, title: v } }))} />
+              </Card>
+            )}
+            {key === "next" && (
+              <Card
+                title="Próximo beneficio"
+                hint="La barra de avance del cliente con el personaje de tu marca: cuánto lleva, la meta, el porcentaje y cuánto le falta. Los números salen de Fidelización (no se cargan a mano); sin sesión o sin programas se muestra un aviso, no un objetivo inventado."
+                aside={controls("next", i)}
+              >
+                <Field label="Título de la sección" value={content.next.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, next: { ...c.next, title: v } }))} />
+                <ImageField
+                  label="Personaje de la barra (opcional)"
+                  value={content.next.characterUrl}
+                  dim={CLUB_CHARACTER_DIM}
+                  aspect="aspect-square"
+                  contain
+                  onChange={(u) => patch((c) => ({ ...c, next: { ...c.next, characterUrl: u } }))}
+                  onError={setError2}
+                />
+                <p className="text-xs text-neutral-500">
+                  Imagen original de tu marca, con fondo transparente (PNG o WebP) y sin redibujar. Si no cargás ninguna se usa el primer personaje de la tarjeta de más abajo y, si tampoco hay, la barra va sola.
+                </p>
+              </Card>
+            )}
+            {key === "favorites" && (
+              <Card
+                title="Favoritos"
+                hint="Un carrusel con los productos que elijas de tu carta: se ven con su foto, descripción y el precio de hoy, y cada uno abre ese producto para pedirlo. Si un producto se desactiva o se agota, deja de mostrarse solo."
+                aside={controls("favorites", i)}
+              >
+                <Field label="Título de la sección" value={content.favorites.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, favorites: { ...c.favorites, title: v } }))} />
+                <FavoritesEditor ids={content.favorites.productIds} onChange={(ids) => patch((c) => ({ ...c, favorites: { ...c.favorites, productIds: ids } }))} />
+              </Card>
+            )}
+            {key === "world" && (
+              <Card
+                title="Mundo del local"
+                hint="Los personajes de tu marca, las novedades que quieras publicar y fotos de tu local. Usá solo imágenes originales tuyas."
+                aside={controls("world", i)}
+              >
+                <WorldEditor world={content.world} onChange={(fn) => patch((c) => ({ ...c, world: fn(c.world) }))} onError={setError2} />
+              </Card>
+            )}
+            {key === "about" && (
+              <Card
+                title="¿Quiénes somos?"
+                hint="Un bloque editorial corto con una foto real y un botón que abre tu historia (si cargaste capítulos, fotos o un texto en “Historia”)."
+                aside={controls("about", i)}
+              >
+                <Field label="Pretítulo (opcional)" value={content.about.eyebrow} max={L.eyebrow} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, eyebrow: v } }))} />
+                <Field label="Título" value={content.about.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, title: v } }))} />
+                <div className="flex flex-col gap-3">
+                  <p className="text-xs text-neutral-500">Presentación: hasta {L.aboutParagraphs} párrafos cortos, {L.aboutParagraph} caracteres cada uno.</p>
+                  {[0, 1].map((i) => (
+                    <div key={i}>
+                      <label className={labelCls}>{i === 0 ? "Párrafo 1" : "Párrafo 2 (opcional)"}</label>
+                      <textarea
+                        value={aboutP[i]}
+                        maxLength={L.aboutParagraph}
+                        rows={3}
+                        placeholder={i === 0 ? "Quiénes son, en una o dos frases." : "Qué los hace distintos."}
+                        onChange={(e) => {
+                          const next: [string, string] = i === 0 ? [e.target.value, aboutP[1]] : [aboutP[0], e.target.value];
+                          setAboutP(next);
+                          patch((c) => ({ ...c, about: { ...c.about, text: next.map((p) => p.trim()).filter(Boolean).join("\n\n") } }));
+                        }}
+                        className={inputCls}
+                      />
+                      <p className={"mt-1 text-right text-xs " + (aboutP[i].length > L.aboutParagraph ? "text-red-600" : "text-neutral-400")}>
+                        {aboutP[i].length}/{L.aboutParagraph}
+                      </p>
+                    </div>
+                  ))}
+                  {aboutP.some((p) => p.length > L.aboutParagraph) && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Este texto es más largo que lo permitido. Acortalo a {L.aboutParagraph} caracteres por párrafo para poder guardar. En la página se muestran como máximo 2 párrafos.
+                    </p>
+            )}
+                  <p className="text-xs text-neutral-400">{hint}</p>
+                </div>
+                <ImageField label="Foto" value={content.about.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, about: { ...c.about, imageUrl: u } }))} onError={setError2} />
+                {content.about.imageUrl && (
+                  <Field label="Descripción de la foto (para quien no la ve)" value={content.about.imageAlt} max={L.alt} placeholder="Ej.: El equipo en la puerta del local" onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, imageAlt: v } }))} />
+                )}
+                <Field label="Texto del botón" value={content.about.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, about: { ...c.about, buttonLabel: v } }))} />
+              </Card>
+            )}
+            {key === "closing" && (
+              <Card
+                title="Cierre de marca"
+                hint="La última sección: una imagen del local o de tus productos y un mensaje. Con imagen, el texto va en blanco sobre la foto."
+                aside={controls("closing", i)}
+              >
+                <Field label="Mensaje" value={content.closing.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, title: v } }))} />
+                <Field label="Segunda línea (opcional)" value={content.closing.text} max={L.chapterText} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, text: v } }))} />
+                <ImageField label="Imagen de fondo (opcional)" value={content.closing.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, closing: { ...c.closing, imageUrl: u } }))} onError={setError2} />
+                <VideoField label="Video de fondo (opcional)" value={content.closing.videoUrl} onChange={(u) => patch((c) => ({ ...c, closing: { ...c.closing, videoUrl: u } }))} onError={setError2} />
+                <Field label="Texto del botón" value={content.closing.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, buttonLabel: v } }))} />
+              </Card>
+            )}
+          </Fragment>
+        ))}
 
         <Card
           title="Historia (vista aparte)"
@@ -486,11 +417,12 @@ export default function ClubClient() {
               <div className="mt-3 flex flex-col gap-3">
                 <Field label="Texto (1–2 líneas)" value={it.text} max={L.chapterText} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, history: { ...c.history, chapters: c.history.chapters.map((x, j) => (j === i ? { ...x, text: v } : x)) } }))} />
                 <ImageField label="Foto" value={it.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, history: { ...c.history, chapters: c.history.chapters.map((x, j) => (j === i ? { ...x, imageUrl: u } : x)) } }))} onError={setError2} />
+                {it.imageUrl && <Field label="Descripción de la foto (para quien no la ve)" value={it.imageAlt} max={L.alt} onChange={(v) => patch((c) => ({ ...c, history: { ...c.history, chapters: c.history.chapters.map((x, j) => (j === i ? { ...x, imageAlt: v } : x)) } }))} />}
               </div>
             </div>
           ))}
           {content.history.chapters.length < L.chapters && (
-            <button type="button" onClick={() => patch((c) => ({ ...c, history: { ...c.history, chapters: [...c.history.chapters, { label: "", title: "", text: "", imageUrl: "" }] } }))} className={addBtn}>
+            <button type="button" onClick={() => patch((c) => ({ ...c, history: { ...c.history, chapters: [...c.history.chapters, { label: "", title: "", text: "", imageUrl: "", imageAlt: "" }] } }))} className={addBtn}>
               + Agregar capítulo
             </button>
           )}
@@ -529,17 +461,6 @@ export default function ClubClient() {
           </div>
         </Card>
 
-        <Card
-          title="Cierre de marca"
-          hint="La última sección: una imagen del local o de tus productos y un mensaje. Con imagen, el texto va en blanco sobre la foto."
-          aside={<div className="flex items-center gap-3"><ToneSelect value={content.closing.tone} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, tone: v } }))} /><Switch checked={content.closing.enabled} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, enabled: v } }))} label="Mostrar el cierre" /></div>}
-        >
-          <Field label="Mensaje" value={content.closing.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, title: v } }))} />
-          <Field label="Segunda línea (opcional)" value={content.closing.text} max={L.chapterText} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, text: v } }))} />
-          <ImageField label="Imagen de fondo (opcional)" value={content.closing.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, closing: { ...c.closing, imageUrl: u } }))} onError={setError2} />
-          <Field label="Texto del botón" value={content.closing.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, buttonLabel: v } }))} />
-        </Card>
-
         <Card title="Personajes y recursos decorativos" hint={`Imágenes originales de tu marca con fondo transparente (PNG o WebP), sin redibujar. Decoran las secciones y flotan suavemente. Hasta ${L.characters}. Si no cargás ninguna, se usan las imágenes del pie de tu carta.`}>
           <div className="flex flex-wrap gap-3">
             {content.characters.map((u, i) => (
@@ -571,6 +492,10 @@ export default function ClubClient() {
           {content.characters.length < L.characters && (
             <MultiUpload max={L.characters - content.characters.length} dim={CLUB_CHARACTER_DIM} label="+ Agregar personajes" onUploaded={(urls) => patch((c) => ({ ...c, characters: [...c.characters, ...urls].slice(0, L.characters) }))} onError={setError2} />
           )}
+        </Card>
+
+        <Card title="Uso del Club" hint="Qué hacen tus clientes en el Club en los últimos 30 días. Se cuenta cuántas veces se toca cada cosa; no se guarda quién fue.">
+          <StatsCard />
         </Card>
 
         <Card title="Estilo" hint="Los colores y la tipografía del Club. Por defecto usa el color de marca de Personalización, negro y blanco.">

@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
+import ClubVideo from "@/components/ClubVideo";
+import NextBenefitCard, { type ClubMeData } from "./club-next-benefit";
+import ClubFavorites from "./club-favorites";
+import ClubWorld from "./club-world";
+import { withAlpha } from "@/components/ClubDialog";
 import BlendCoin from "@/components/BlendCoin";
-import { clubParagraphs, clubToneColors, plainClubText, readableOn, type ClubContent, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
+import { clubParagraphs, clubToneColors, plainClubText, readableOn, type ClubContent, type ClubEventType, type ClubFavoriteDTO, type ClubSectionKey, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
 import { rewardShort } from "@/lib/loyalty-shared";
 import type { PublicClubDTO } from "@/lib/club";
 
@@ -22,11 +27,6 @@ export interface ClubAccessState {
   coins: string;
   premios: string;
   compras: string;
-}
-
-function withAlpha(color: string, alpha: number): string {
-  const n = parseInt(color.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 // ¿La vista de historia tiene algo para mostrar? (si no, "¿Quiénes somos?" no ofrece el botón)
@@ -51,22 +51,55 @@ function Character({ src, className }: { src: string | undefined; className: str
   );
 }
 
+// Avisa una sola vez cuando más de la mitad del elemento llegó a verse (para medir qué secciones se abren).
+function useOnceVisible(ref: React.RefObject<HTMLElement>, onVisible?: () => void) {
+  const done = useRef(false);
+  const cb = useRef(onVisible);
+  cb.current = onVisible;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onVisible || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!done.current && entries.some((e) => e.isIntersecting)) {
+          done.current = true;
+          cb.current?.();
+          io.disconnect();
+        }
+      },
+      { threshold: 0.4 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref, !!onVisible]);
+}
+
 function Section({
   tone,
   colors,
   children,
   className = "",
   id,
+  label,
+  onOpen,
 }: {
   tone: ClubTone;
   colors: Record<ClubTone, ClubToneColors>;
   children: React.ReactNode;
   className?: string;
   id?: string;
+  // Nombre de la sección para quien navega con lector de pantalla.
+  label?: string;
+  // Se mostró (una vez por visita).
+  onOpen?: () => void;
 }) {
   const c = colors[tone];
+  const ref = useRef<HTMLElement>(null);
+  useOnceVisible(ref, onOpen);
   return (
-    <section id={id} style={{ backgroundColor: c.bg, color: c.fg }} className={"relative overflow-hidden px-6 py-14 sm:py-20 " + className}>
+    // El filo separa dos secciones seguidas con el mismo fondo (con el Inicio luminoso es lo normal).
+    <section ref={ref} id={id} aria-label={label || undefined} style={{ backgroundColor: c.bg, color: c.fg, borderTop: `1px solid ${withAlpha(c.fg, 0.1)}` }} className={"relative overflow-hidden px-6 py-14 sm:py-20 " + className}>
       {children}
     </section>
   );
@@ -90,12 +123,13 @@ function ToneButton({
   const c = colors[tone];
   // Sobre el color de la marca el botón va del color del texto; sobre oscuro o claro, del color de la marca.
   const filledBg = tone === "accent" ? c.fg : c.highlight;
+  const ring = { "--club-ring": c.fg } as React.CSSProperties;
   const style = outline
-    ? { border: `2px solid ${withAlpha(c.fg, 0.45)}`, color: c.fg }
-    : { backgroundColor: filledBg, color: readableOn(filledBg) };
-  const cls = "inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
+    ? { ...ring, border: `2px solid ${withAlpha(c.fg, 0.45)}`, color: c.fg }
+    : { ...ring, backgroundColor: filledBg, color: readableOn(filledBg) };
+  const cls = "club-focus inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
   return href ? (
-    <Link href={href} style={style} className={cls}>
+    <Link href={href} onClick={onClick} style={style} className={cls}>
       {children}
     </Link>
   ) : (
@@ -137,6 +171,11 @@ export default function ClubLanding({
   tenantSlug,
   headingClass,
   access,
+  me,
+  loading,
+  favorites,
+  preview,
+  track,
   onGo,
   onClosingVisible,
 }: {
@@ -145,6 +184,16 @@ export default function ClubLanding({
   // Clase de la tipografía de los títulos (vacía = la de la carta).
   headingClass: string;
   access: ClubAccessState;
+  // Lo del cliente identificado (null = sin sesión): alimenta el próximo beneficio.
+  me: ClubMeData | null;
+  // El cliente se está identificando solo (ya había entrado antes).
+  loading: boolean;
+  // Favoritos ya resueltos con la carta de hoy.
+  favorites: ClubFavoriteDTO[];
+  // Vista previa del panel: no mide, y muestra lo que todavía no se ve al público.
+  preview: boolean;
+  // Avisa qué hizo el visitante (no hace nada en la vista previa).
+  track: (type: ClubEventType, target?: string) => void;
   onGo: (tab: ClubTab) => void;
   // Avisa si la sección de cierre (que ya trae su propio botón) está a la vista.
   onClosingVisible?: (visible: boolean) => void;
@@ -156,10 +205,16 @@ export default function ClubLanding({
   const char = (i: number) => (chars.length > 0 ? chars[i % chars.length] : undefined);
 
   const { welcome, about, closing } = content;
-  const showWelcome = !!(welcome.headline || welcome.text || welcome.eyebrow);
+  const nextCharacter = content.next.characterUrl || chars[0];
+  const open = (key: string) => () => track("section_open", key);
+  const showFavorites = content.favorites.enabled && (favorites.length > 0 || preview);
+  const world = content.world;
+  const showWorld = world.enabled && !!(world.title || world.text || world.characters.length > 0 || world.news.length > 0 || world.photos.length > 0);
+  const showWelcome = welcome.enabled && !!(welcome.headline || welcome.text || welcome.eyebrow);
   const showAccess = content.access.enabled;
   const showAbout = about.enabled && !!(about.title || about.text || about.imageUrl);
-  const showClosing = closing.enabled && !!(closing.title || closing.text || closing.imageUrl);
+  const closingHasMedia = !!(closing.imageUrl || closing.videoUrl);
+  const showClosing = closing.enabled && !!(closing.title || closing.text || closingHasMedia);
   const aboutParagraphs = clubParagraphs(about.text).slice(0, 2);
 
   const closingRef = useRef<HTMLDivElement>(null);
@@ -174,6 +229,8 @@ export default function ClubLanding({
     };
   }, [showClosing, onClosingVisible]);
 
+  useOnceVisible(closingRef, showClosing ? open("closing") : undefined);
+
   function goBenefits() {
     if (showAccess) document.getElementById("club-accesos")?.scrollIntoView({ behavior: "smooth", block: "start" });
     else onGo("coins");
@@ -185,10 +242,11 @@ export default function ClubLanding({
     { tab: "compras", label: "Mis compras", text: access.compras, icon: <BagIcon /> },
   ];
 
-  return (
-    <div>
-      {showWelcome && (
-        <Section tone={welcome.tone} colors={colors} className="pb-24 sm:pb-20">
+  // Cada sección ya resuelta (o `false` si está apagada o vacía); abajo se muestran en el orden que eligió el local.
+  const blocks: Record<ClubSectionKey, React.ReactNode> = {
+    welcome:
+      showWelcome && (
+        <Section tone={welcome.tone} colors={colors} className="pb-24 sm:pb-20" label="Bienvenida" onOpen={open("welcome")}>
           <div className="mx-auto max-w-5xl">
             <Reveal>
               {welcome.eyebrow && (
@@ -232,10 +290,10 @@ export default function ClubLanding({
           </div>
           <Character src={char(0)} className="bottom-4 right-3 w-24 sm:right-10 sm:w-40 md:w-48" />
         </Section>
-      )}
-
-      {showAccess && (
-        <Section id="club-accesos" tone={content.access.tone} colors={colors}>
+      ),
+    access:
+      showAccess && (
+        <Section id="club-accesos" tone={content.access.tone} colors={colors} label={content.access.title || "Tu Club"} onOpen={open("access")}>
           <div className="mx-auto max-w-5xl">
             {content.access.title && (
               <Reveal>
@@ -251,7 +309,7 @@ export default function ClubLanding({
                       type="button"
                       onClick={() => onGo(c.tab)}
                       style={{ border: `1.5px solid ${withAlpha(t.fg, 0.22)}`, backgroundColor: withAlpha(t.fg, 0.05) }}
-                      className="group flex w-full items-center gap-4 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none"
+                      className="club-focus group flex w-full items-center gap-4 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none"
                     >
                       <span style={{ backgroundColor: withAlpha(t.highlight, 0.14), color: t.highlight }} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl">
                         {c.icon}
@@ -273,10 +331,61 @@ export default function ClubLanding({
             </div>
           </div>
         </Section>
-      )}
-
-      {showAbout && (
-        <Section tone={about.tone} colors={colors}>
+      ),
+    next:
+      content.next.enabled && (
+        <Section tone={content.next.tone} colors={colors} label={content.next.title || "Próximo beneficio"} onOpen={open("next")}>
+          <div className="mx-auto max-w-5xl">
+            {content.next.title && (
+              <Reveal>
+                <h2 className={H + " mb-8 text-3xl font-extrabold leading-[1.05] sm:text-4xl"}>{content.next.title}</h2>
+              </Reveal>
+            )}
+            <Reveal delay={100} className="max-w-3xl">
+              <NextBenefitCard
+                programs={club.programs}
+                me={me}
+                tenantSlug={tenantSlug}
+                colors={colors[content.next.tone]}
+                dialogColors={colors.light}
+                tone={content.next.tone}
+                character={nextCharacter}
+                headingClass={H}
+                loading={loading}
+                onGo={onGo}
+              />
+            </Reveal>
+          </div>
+        </Section>
+      ),
+    favorites:
+      showFavorites && (
+        <Section tone={content.favorites.tone} colors={colors} label={content.favorites.title || "Favoritos"} onOpen={open("favorites")}>
+          <div className="mx-auto max-w-5xl">
+            {content.favorites.title && (
+              <Reveal>
+                <h2 className={H + " mb-8 text-3xl font-extrabold leading-[1.05] sm:text-4xl"}>{content.favorites.title}</h2>
+              </Reveal>
+            )}
+            <Reveal delay={100}>
+              <ClubFavorites
+                favorites={favorites}
+                tenantSlug={tenantSlug}
+                colors={colors[content.favorites.tone]}
+                headingClass={H}
+                preview={preview}
+                onPick={(id) => {
+                  track("product_click", id);
+                  track("order_start");
+                }}
+              />
+            </Reveal>
+          </div>
+        </Section>
+      ),
+    about:
+      showAbout && (
+        <Section tone={about.tone} colors={colors} label={about.title || "Quiénes somos"} onOpen={open("about")}>
           {/* En celular: título, foto, texto y botón, en ese orden. En computadora: texto a la izquierda y foto a la derecha. */}
           <div className={"mx-auto grid max-w-5xl gap-x-12 gap-y-8 " + (about.imageUrl ? "md:grid-cols-2" : "")}>
             <div className="md:col-start-1 md:row-start-1 md:self-end">
@@ -294,7 +403,7 @@ export default function ClubLanding({
                 <div className="relative mx-auto w-full max-w-md">
                   <div aria-hidden style={{ backgroundColor: colors[about.tone].highlight }} className="absolute inset-0 translate-x-3 translate-y-3 rounded-3xl sm:translate-x-4 sm:translate-y-4" />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={about.imageUrl} alt="" loading="lazy" decoding="async" className="relative aspect-[4/3] w-full rounded-3xl object-cover md:aspect-[4/5]" />
+                  <img src={about.imageUrl} alt={about.imageAlt || about.title} loading="lazy" decoding="async" className="relative aspect-[4/3] w-full rounded-3xl object-cover md:aspect-[4/5]" />
                 </div>
               </Reveal>
             )}
@@ -322,30 +431,43 @@ export default function ClubLanding({
           </div>
           <Character src={char(1)} className="-bottom-1 right-2 w-20 sm:right-8 sm:w-32" />
         </Section>
-      )}
-
-      {showClosing && (
+      ),
+    world:
+      showWorld && (
+        <Section tone={world.tone} colors={colors} label={world.title || "Mundo del local"} onOpen={open("world")}>
+          <div className="mx-auto max-w-5xl">
+            {world.title && (
+              <Reveal>
+                <h2 className={H + " mb-8 text-3xl font-extrabold leading-[1.05] sm:text-4xl"}>{world.title}</h2>
+              </Reveal>
+            )}
+            <ClubWorld world={world} colors={colors[world.tone]} dialogColors={colors.light} tone={world.tone} headingClass={H} preview={preview} />
+          </div>
+        </Section>
+      ),
+    closing:
+      showClosing && (
         <section
-          style={closing.imageUrl ? { backgroundColor: "#000", color: "#fff" } : { backgroundColor: colors[closing.tone].bg, color: colors[closing.tone].fg }}
+          aria-label={closing.title || "Cierre"}
+          style={closingHasMedia ? { backgroundColor: "#000", color: "#fff" } : { backgroundColor: colors[closing.tone].bg, color: colors[closing.tone].fg }}
           className="relative overflow-hidden px-6 pb-28 pt-24 text-center sm:py-32"
         >
           {closing.imageUrl && (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={closing.imageUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/35" />
-            </>
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={closing.imageUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
           )}
+          {closing.videoUrl && <ClubVideo key={closing.videoUrl} src={closing.videoUrl} armOnView />}
+          {closingHasMedia && <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/35" />}
           <div ref={closingRef} className="relative mx-auto max-w-2xl">
             <Reveal variant="zoom">
               {closing.title && <h2 className={H + " text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>{closing.title}</h2>}
               {closing.text && (
-                <p style={{ color: closing.imageUrl ? "rgba(255,255,255,0.85)" : colors[closing.tone].muted }} className="mt-5 whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl">
+                <p style={{ color: closingHasMedia ? "rgba(255,255,255,0.85)" : colors[closing.tone].muted }} className="mt-5 whitespace-pre-line text-lg font-semibold leading-relaxed sm:text-xl">
                   {plainClubText(closing.text)}
                 </p>
               )}
               <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                <ToneButton colors={colors} tone={closing.imageUrl ? "dark" : closing.tone} href={`/${tenantSlug}/menu`}>
+                <ToneButton colors={colors} tone={closingHasMedia ? "dark" : closing.tone} href={`/${tenantSlug}/menu`} onClick={() => track("order_start")}>
                   {closing.buttonLabel || "Volver a pedir"}
                 </ToneButton>
                 {club.instagramHandle && (
@@ -353,7 +475,7 @@ export default function ClubLanding({
                     href={`https://instagram.com/${club.instagramHandle.replace(/^@/, "")}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-sm font-semibold underline underline-offset-4"
+                    className="club-focus text-sm font-semibold underline underline-offset-4"
                   >
                     Seguinos en Instagram
                   </a>
@@ -362,7 +484,14 @@ export default function ClubLanding({
             </Reveal>
           </div>
         </section>
-      )}
+      ),
+  };
+
+  return (
+    <div>
+      {content.order.map((key) => (
+        <Fragment key={key}>{blocks[key]}</Fragment>
+      ))}
     </div>
   );
 }
@@ -373,7 +502,7 @@ function BackButton({ color, onClick }: { color: string; onClick: () => void }) 
       type="button"
       onClick={onClick}
       style={{ border: `2px solid ${withAlpha(color, 0.4)}`, color }}
-      className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none"
+      className="club-focus inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none"
     >
       <span className="rotate-180">
         <Arrow />
@@ -438,7 +567,7 @@ export function ClubHistory({
                     )}
                     {it.imageUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={it.imageUrl} alt="" loading="lazy" decoding="async" className="mt-4 aspect-[4/3] w-full rounded-2xl object-cover" />
+                      <img src={it.imageUrl} alt={it.imageAlt || it.title} loading="lazy" decoding="async" className="mt-4 aspect-[4/3] w-full rounded-2xl object-cover" />
                     )}
                   </Reveal>
                 </li>
