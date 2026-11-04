@@ -10,8 +10,8 @@ import { earnedText, gainedText, goalText, missingText, movementText, pendingTex
 import { fmtDay } from "@/lib/billing-shared";
 import type { ClubTab } from "./club-landing";
 
-// "Próximo beneficio" del Inicio del Club: una barra de avance con el personaje de la marca que se desplaza a
-// medida que el cliente suma. Muestra lo que lleva, la meta, el porcentaje y cuánto falta; al sumar coins se
+// "Próximo beneficio" del Inicio del Club: una barra de avance con los personajes de la marca esperando sobre el
+// final de la barra (la meta). Muestra lo que lleva, la meta, el porcentaje y cuánto falta; al sumar coins se
 // anima (contador, barra y mensaje); al llegar a la meta pasa a "premio desbloqueado"; al tocar la barra se abre el
 // detalle con las reglas, las condiciones de canje y los últimos movimientos. Los números vienen de Fidelización
 // (nunca se calculan ni se inventan acá) y sin sesión o sin programas se muestra un estado vacío, no un objetivo.
@@ -54,7 +54,7 @@ export default function NextBenefitCard({
   colors,
   dialogColors,
   tone,
-  character,
+  characters,
   headingClass,
   loading,
   onGo,
@@ -66,8 +66,8 @@ export default function NextBenefitCard({
   colors: ClubToneColors;
   dialogColors: ClubToneColors;
   tone: "dark" | "accent" | "light";
-  // Personaje de la marca que acompaña la barra (vacío = solo la marca de avance).
-  character: string | undefined;
+  // Personajes de la marca que esperan sobre el final de la barra (vacío = solo la barra).
+  characters: string[];
   headingClass: string;
   // El cliente se está identificando solo (ya había entrado antes): se muestra un aviso en vez de pedirle que ingrese.
   loading: boolean;
@@ -196,29 +196,31 @@ export default function NextBenefitCard({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={`Tu avance. ${summary} Tocá para ver el detalle.`}
-        className="relative mt-4 block w-full rounded-2xl pb-1 pt-11 text-left club-focus"
+        className="relative mt-4 block w-full rounded-2xl pb-1 pt-12 text-left club-focus sm:pt-14"
       >
         <span aria-hidden className="relative block">
-          {/* El personaje se apoya sobre el final de lo ganado; la cuenta del desplazamiento lo deja siempre dentro de la barra. */}
-          {character && !guest && (
-            // El desplazamiento va en el contenedor y el rebote (premio desbloqueado) en la imagen: son dos `transform` distintos.
-            <span
-              style={{ left: `${shownPct}%`, transform: `translateX(-${shownPct}%)` }}
-              className="pointer-events-none absolute bottom-full mb-0.5 block h-11 w-11 sm:h-12 sm:w-12"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={character}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className={"h-full w-full select-none object-contain drop-shadow-md " + (unlocked ? "motion-safe:animate-bounce" : "")}
-              />
+          {/* Los personajes esperan parados sobre el final de la barra, donde está la meta. */}
+          {characters.length > 0 && (
+            <span className="pointer-events-none absolute bottom-full right-1 mb-0.5 flex items-end -space-x-2">
+              {characters.map((src, i) => (
+                // El rebote (premio desbloqueado) va en el contenedor y el respirar en la imagen: son dos `transform` distintos.
+                <span
+                  key={src + i}
+                  style={{ animationDelay: `${i * 150}ms` }}
+                  className={"block h-12 w-12 sm:h-14 sm:w-14 " + (unlocked ? "motion-safe:animate-bounce" : "")}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={src}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    style={{ "--cs-breathe": `${3.6 + i * 0.5}s`, "--cs-delay": `${-i * 1.3}s` } as React.CSSProperties}
+                    className="club-stage-breathe h-full w-full select-none object-contain drop-shadow-md"
+                  />
+                </span>
+              ))}
             </span>
-          )}
-          {guest && character && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={character} alt="" loading="lazy" decoding="async" className="pointer-events-none absolute bottom-full left-0 mb-0.5 h-11 w-11 select-none object-contain drop-shadow-md sm:h-12 sm:w-12" />
           )}
           <span style={{ backgroundColor: trackColor }} className="flex h-4 overflow-hidden rounded-full">
             {!guest && <span style={{ width: `${shownPct}%`, backgroundColor: fillColor }} className="block h-full" />}

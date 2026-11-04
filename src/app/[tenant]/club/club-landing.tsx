@@ -206,7 +206,8 @@ export default function ClubLanding({
   const char = (i: number) => (chars.length > 0 ? chars[i % chars.length] : undefined);
 
   const { welcome, about, closing } = content;
-  const nextCharacter = content.next.characterUrl || chars[0];
+  // Sobre el final de la barra: el personaje elegido para la barra o, si no hay, hasta 3 de los de la marca.
+  const nextCharacters = content.next.characterUrl ? [content.next.characterUrl] : chars.slice(0, 3);
   const open = (key: string) => () => track("section_open", key);
   const showFavorites = content.favorites.enabled && (favorites.length > 0 || preview);
   const world = content.world;
@@ -359,7 +360,7 @@ export default function ClubLanding({
                 colors={colors[content.next.tone]}
                 dialogColors={colors.light}
                 tone={content.next.tone}
-                character={nextCharacter}
+                characters={nextCharacters}
                 headingClass={H}
                 loading={loading}
                 onGo={onGo}

@@ -310,7 +310,7 @@ export default function ClubClient() {
             {key === "next" && (
               <Card
                 title="Próximo beneficio"
-                hint="La barra de avance del cliente con el personaje de tu marca: cuánto lleva, la meta, el porcentaje y cuánto le falta. Los números salen de Fidelización (no se cargan a mano); sin sesión o sin programas se muestra un aviso, no un objetivo inventado."
+                hint="La barra de avance del cliente con los personajes de tu marca esperando sobre su final: cuánto lleva, la meta, el porcentaje y cuánto le falta. Los números salen de Fidelización (no se cargan a mano); sin sesión o sin programas se muestra un aviso, no un objetivo inventado."
                 aside={controls("next", i)}
               >
                 <Field label="Título de la sección" value={content.next.title} max={L.headline} onChange={(v) => patch((c) => ({ ...c, next: { ...c.next, title: v } }))} />
@@ -324,7 +324,7 @@ export default function ClubClient() {
                   onError={setError2}
                 />
                 <p className="text-xs text-neutral-500">
-                  Imagen original de tu marca, con fondo transparente (PNG o WebP) y sin redibujar. Si no cargás ninguna se usa el primer personaje de la tarjeta de más abajo y, si tampoco hay, la barra va sola.
+                  Imagen original de tu marca, con fondo transparente (PNG o WebP) y sin redibujar. Si no cargás ninguna se usan hasta 3 de los personajes de la tarjeta de más abajo y, si tampoco hay, la barra va sola.
                 </p>
               </Card>
             )}
