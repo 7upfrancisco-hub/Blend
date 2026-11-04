@@ -289,6 +289,7 @@ export default function ClubClient() {
                 <Field label="Título breve" value={content.welcome.headline} max={L.headline} placeholder="Bienvenido al Club" onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, headline: v } }))} />
                 <Field label="Frase de identidad" value={content.welcome.text} max={L.text} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, text: v } }))} />
                 <Field label="Texto del botón" value={content.welcome.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, buttonLabel: v } }))} />
+                <Field label="Cinta animada (opcional)" value={content.welcome.ribbon} max={L.ribbon} placeholder="Ej.: LET'S GET PULLED" onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, ribbon: v } }))} />
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className={labelCls}>Personajes animados</p>
@@ -402,6 +403,7 @@ export default function ClubClient() {
                 <ImageField label="Imagen de fondo (opcional)" value={content.closing.imageUrl} dim={CLUB_GALLERY_DIM} onChange={(u) => patch((c) => ({ ...c, closing: { ...c.closing, imageUrl: u } }))} onError={setError2} />
                 <VideoField label="Video de fondo (opcional)" value={content.closing.videoUrl} onChange={(u) => patch((c) => ({ ...c, closing: { ...c.closing, videoUrl: u } }))} onError={setError2} />
                 <Field label="Texto del botón" value={content.closing.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, buttonLabel: v } }))} />
+                <Field label="Cinta animada (opcional)" value={content.closing.ribbon} max={L.ribbon} placeholder="Ej.: LET'S GET PULLED" onChange={(v) => patch((c) => ({ ...c, closing: { ...c.closing, ribbon: v } }))} />
               </Card>
             )}
           </Fragment>
@@ -506,10 +508,11 @@ export default function ClubClient() {
         </Card>
 
         <Card title="Estilo" hint="Los colores y la tipografía del Club. Por defecto usa el color de marca de Personalización, negro y blanco.">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <ColorField label="Color de la marca" value={content.style.accentColor} fallback={brandHex} onChange={(v) => patch((c) => ({ ...c, style: { ...c.style, accentColor: v } }))} />
             <ColorField label="Fondo oscuro" value={content.style.darkColor} fallback={DEFAULT_DARK} onChange={(v) => patch((c) => ({ ...c, style: { ...c.style, darkColor: v } }))} />
             <ColorField label="Fondo claro" value={content.style.lightColor} fallback={DEFAULT_LIGHT} onChange={(v) => patch((c) => ({ ...c, style: { ...c.style, lightColor: v } }))} />
+            <ColorField label="Fondo de la cinta" value={content.style.ribbonColor} fallback={content.style.darkColor || DEFAULT_DARK} onChange={(v) => patch((c) => ({ ...c, style: { ...c.style, ribbonColor: v } }))} />
           </div>
           <div>
             <label className={labelCls}>Tipografía de los títulos</label>

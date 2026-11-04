@@ -37,6 +37,8 @@ export const CLUB_LIMITS = {
   chapterTitle: 80,
   chapterText: 400,
   caption: 80,
+  // Frase de la cinta que corre entre secciones.
+  ribbon: 60,
   buttonLabel: 30,
   chapters: 10,
   moments: 8,
@@ -123,7 +125,8 @@ export interface ClubContent {
   order: ClubSectionKey[];
   // Bienvenida al Club: título breve, una frase y un botón que lleva a los accesos.
   // `animated`: los personajes de la marca (los de "Personajes y recursos decorativos") se mueven en la portada.
-  welcome: { enabled: boolean; tone: ClubTone; eyebrow: string; headline: string; text: string; buttonLabel: string; animated: boolean };
+  // `ribbon`: frase de la cinta animada al pie de la bienvenida (vacío = sin cinta).
+  welcome: { enabled: boolean; tone: ClubTone; eyebrow: string; headline: string; text: string; buttonLabel: string; animated: boolean; ribbon: string };
   // Tarjetas tocables: Mis coins, Mis premios y Mis compras.
   access: { enabled: boolean; tone: ClubTone; title: string };
   // Próximo beneficio: barra de avance del cliente con el personaje de la marca. Los números salen de Fidelización;
@@ -138,7 +141,7 @@ export interface ClubContent {
   // Vista secundaria: capítulos con foto y, si el local quiere, fotos sueltas con epígrafe.
   history: { tone: ClubTone; title: string; text: string; chapters: ClubChapter[]; momentsTitle: string; moments: ClubMoment[] };
   // Cierre de marca: imagen (opcional) y mensaje.
-  closing: { enabled: boolean; tone: ClubTone; title: string; text: string; imageUrl: string; videoUrl: string; buttonLabel: string };
+  closing: { enabled: boolean; tone: ClubTone; title: string; text: string; imageUrl: string; videoUrl: string; buttonLabel: string; ribbon: string };
   // Personajes u otros recursos decorativos (PNG con transparencia). Vacío = se usan las imágenes del pie
   // de la carta (Personalización), si el local las cargó.
   characters: string[];
@@ -147,6 +150,8 @@ export interface ClubContent {
     accentColor: string;
     darkColor: string;
     lightColor: string;
+    // Fondo de la cinta animada (vacío = el fondo oscuro).
+    ribbonColor: string;
     // Tipografía de los títulos (vacío = la de la carta).
     headingFont: string;
   };
@@ -161,16 +166,16 @@ export function defaultClubContent(): ClubContent {
     banner: { videoUrl: "" },
     order: [...CLUB_SECTION_KEYS],
     // Inicio luminoso: fondos claros, el color de la marca como acento y el oscuro solo si el local lo elige.
-    welcome: { enabled: true, tone: "light", eyebrow: "", headline: "Bienvenido al Club", text: "Pedí, sumá coins y canjeá tus premios.", buttonLabel: "Ver mis beneficios", animated: true },
+    welcome: { enabled: true, tone: "light", eyebrow: "", headline: "Bienvenido al Club", text: "Pedí, sumá coins y canjeá tus premios.", buttonLabel: "Ver mis beneficios", animated: true, ribbon: "" },
     access: { enabled: true, tone: "light", title: "Tu Club" },
     next: { enabled: true, tone: "accent", title: "Tu próximo beneficio", characterUrl: "" },
     favorites: { enabled: true, tone: "light", title: "Nuestros favoritos", productIds: [] },
     about: { enabled: true, tone: "light", eyebrow: "", title: "¿Quiénes somos?", text: "", imageUrl: "", imageAlt: "", buttonLabel: "Conocé nuestra historia" },
     world: { enabled: true, tone: "accent", title: "Nuestro mundo", text: "", characters: [], news: [], photosTitle: "", photos: [] },
     history: { tone: "light", title: "Nuestra historia", text: "", chapters: [], momentsTitle: "", moments: [] },
-    closing: { enabled: true, tone: "accent", title: "¿Te preparamos algo rico?", text: "", imageUrl: "", videoUrl: "", buttonLabel: "Volver a pedir" },
+    closing: { enabled: true, tone: "accent", title: "¿Te preparamos algo rico?", text: "", imageUrl: "", videoUrl: "", buttonLabel: "Volver a pedir", ribbon: "" },
     characters: [],
-    style: { accentColor: "", darkColor: "", lightColor: "", headingFont: "" },
+    style: { accentColor: "", darkColor: "", lightColor: "", ribbonColor: "", headingFont: "" },
   };
 }
 
@@ -301,6 +306,7 @@ export function normalizeClubContent(raw: unknown): ClubContent {
       text: has(welcome, "text") ? str(welcome.text, L.text) : d.welcome.text,
       buttonLabel: has(welcome, "buttonLabel") ? str(welcome.buttonLabel, L.buttonLabel) : d.welcome.buttonLabel,
       animated: bool(welcome.animated, d.welcome.animated),
+      ribbon: str(welcome.ribbon, L.ribbon),
     },
     access: {
       enabled: bool(access.enabled, d.access.enabled),
@@ -394,6 +400,7 @@ export function normalizeClubContent(raw: unknown): ClubContent {
       text: str(closing.text, L.chapterText),
       imageUrl: img(closing.imageUrl),
       videoUrl: vid(closing.videoUrl),
+      ribbon: str(closing.ribbon, L.ribbon),
       buttonLabel: has(closing, "buttonLabel") ? str(closing.buttonLabel, L.buttonLabel) : d.closing.buttonLabel,
     },
     characters: arr(r.characters).map(img).filter(Boolean).slice(0, L.characters),
@@ -401,6 +408,7 @@ export function normalizeClubContent(raw: unknown): ClubContent {
       accentColor: hex(style.accentColor),
       darkColor: hex(style.darkColor),
       lightColor: hex(style.lightColor),
+      ribbonColor: hex(style.ribbonColor),
       headingFont: typeof style.headingFont === "string" && isStorefrontFontKey(style.headingFont) ? style.headingFont : "",
     },
   };
@@ -470,6 +478,8 @@ export function parseClubContent(raw: unknown): { ok: true; content: ClubContent
     tooLong("El título de la bienvenida", rec(r.welcome).headline, L.headline),
     tooLong("El texto de la bienvenida", rec(r.welcome).text, L.text),
     tooLong("El botón de la bienvenida", rec(r.welcome).buttonLabel, L.buttonLabel),
+    tooLong("La cinta de la bienvenida", rec(r.welcome).ribbon, L.ribbon),
+    tooLong("La cinta del cierre", rec(r.closing).ribbon, L.ribbon),
     tooLong("El título de los accesos", rec(r.access).title, L.headline),
     tooLong("El título del próximo beneficio", rec(r.next).title, L.headline),
     tooLong("El título de Favoritos", rec(r.favorites).title, L.headline),
@@ -555,7 +565,7 @@ export function parseClubContent(raw: unknown): { ok: true; content: ClubContent
     if (!isClubImageUrl(u)) return { ok: false, error: "Algún personaje no es válido." };
   }
   const style = rec(r.style);
-  for (const k of ["accentColor", "darkColor", "lightColor"] as const) {
+  for (const k of ["accentColor", "darkColor", "lightColor", "ribbonColor"] as const) {
     const v = style[k];
     if (v !== undefined && v !== "" && !(typeof v === "string" && isValidHex(v.trim()))) {
       return { ok: false, error: "Los colores tienen que ser del tipo #RRGGBB." };

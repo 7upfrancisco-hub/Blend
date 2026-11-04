@@ -39,8 +39,8 @@ export default function ClubCharacterStage({ srcs }: { srcs: string[] }) {
   }, []);
 
   if (list.length === 0) return null;
-  // Uno solo se ve más grande; varios comparten el ancho sin salirse de la pantalla.
-  const size = list.length === 1 ? "h-32 sm:h-44 md:h-56" : "h-24 sm:h-36 md:h-44";
+  // Pocos personajes se ven más grandes; varios comparten el ancho sin salirse de la pantalla.
+  const size = list.length === 1 ? "h-40 sm:h-52 md:h-64" : list.length === 2 ? "h-36 sm:h-48 md:h-60" : "h-28 sm:h-40 md:h-52";
 
   return (
     <div

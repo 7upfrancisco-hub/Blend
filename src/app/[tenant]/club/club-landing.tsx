@@ -5,6 +5,7 @@ import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import ClubVideo from "@/components/ClubVideo";
 import ClubCharacterStage from "./club-stage";
+import ClubRibbon from "./club-ribbon";
 import NextBenefitCard, { type ClubMeData } from "./club-next-benefit";
 import ClubFavorites from "./club-favorites";
 import ClubWorld from "./club-world";
@@ -84,6 +85,7 @@ function Section({
   id,
   label,
   onOpen,
+  edge,
 }: {
   tone: ClubTone;
   colors: Record<ClubTone, ClubToneColors>;
@@ -94,6 +96,8 @@ function Section({
   label?: string;
   // Se mostró (una vez por visita).
   onOpen?: () => void;
+  // Algo pegado al borde inferior, de punta a punta (la cinta animada).
+  edge?: React.ReactNode;
 }) {
   const c = colors[tone];
   const ref = useRef<HTMLElement>(null);
@@ -102,6 +106,7 @@ function Section({
     // El filo separa dos secciones seguidas con el mismo fondo (con el Inicio luminoso es lo normal).
     <section ref={ref} id={id} aria-label={label || undefined} style={{ backgroundColor: c.bg, color: c.fg, borderTop: `1px solid ${withAlpha(c.fg, 0.1)}` }} className={"relative overflow-hidden px-6 py-14 sm:py-20 " + className}>
       {children}
+      {edge && <div className="absolute inset-x-0 bottom-0">{edge}</div>}
     </section>
   );
 }
@@ -202,6 +207,8 @@ export default function ClubLanding({
   const content: ClubContent = club.content;
   const colors = clubToneColors(content.style, club.accent);
   const H = headingClass;
+  const ribbonBg = content.style.ribbonColor || colors.dark.bg;
+  const ribbon = (text: string) => <ClubRibbon text={text} bg={ribbonBg} fg={readableOn(ribbonBg)} headingClass={headingClass} />;
   const chars = club.characters;
   const char = (i: number) => (chars.length > 0 ? chars[i % chars.length] : undefined);
 
@@ -250,7 +257,7 @@ export default function ClubLanding({
   const blocks: Record<ClubSectionKey, React.ReactNode> = {
     welcome:
       showWelcome && (
-        <Section tone={welcome.tone} colors={colors} className={stage ? "pb-12 sm:pb-16" : "pb-24 sm:pb-20"} label="Bienvenida" onOpen={open("welcome")}>
+        <Section tone={welcome.tone} colors={colors} className={(stage ? "pb-12 sm:pb-16" : "pb-24 sm:pb-20") + (welcome.ribbon ? " !pb-24 sm:!pb-28" : "")} label="Bienvenida" onOpen={open("welcome")} edge={welcome.ribbon ? ribbon(welcome.ribbon) : undefined}>
           <div className={"mx-auto max-w-5xl" + (stage ? " md:flex md:items-end md:justify-between md:gap-10" : "")}>
             <div className="min-w-0">
               <Reveal>
@@ -461,8 +468,9 @@ export default function ClubLanding({
         <section
           aria-label={closing.title || "Cierre"}
           style={closingHasMedia ? { backgroundColor: "#000", color: "#fff" } : { backgroundColor: colors[closing.tone].bg, color: colors[closing.tone].fg }}
-          className="relative overflow-hidden px-6 pb-28 pt-24 text-center sm:py-32"
+          className={"relative overflow-hidden px-6 pb-28 pt-24 text-center sm:py-32" + (closing.ribbon ? " !pt-32 sm:!pt-40" : "")}
         >
+          {closing.ribbon && <div className="absolute inset-x-0 top-0 z-10">{ribbon(closing.ribbon)}</div>}
           {closing.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={closing.imageUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />

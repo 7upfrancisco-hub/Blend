@@ -175,3 +175,22 @@ html[data-store-theme="light"] .storefront {
     animation-play-state: paused;
   }
 }
+
+/* Club: cinta de marca (banda con una frase que corre despacio). Quieta si el dispositivo pidió menos movimiento y
+   frenada cuando sale de la pantalla. */
+@keyframes club-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .club-ribbon-track {
+    animation: club-marquee 34s linear infinite;
+  }
+  .club-ribbon[data-live="false"] .club-ribbon-track {
+    animation-play-state: paused;
+  }
+}

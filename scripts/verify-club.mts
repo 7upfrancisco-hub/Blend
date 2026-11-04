@@ -261,6 +261,17 @@ try {
   check("Portada: guardar con la animación apagada se conserva", r.status === 200 && r.body.content.welcome.animated === false, r.body?.error);
   r = await put(full({ welcome: { ...full().welcome, animated: true } }));
   check("Portada: y se puede volver a prender", r.status === 200 && r.body.content.welcome.animated === true, r.body?.error);
+  check("Cinta: por defecto no hay cinta ni color propio", defaults.welcome.ribbon === "" && defaults.closing.ribbon === "" && defaults.style.ribbonColor === "");
+  check("Cinta: se lee la frase de la bienvenida y del cierre, y el color", (() => { const n = normalizeClubContent({ welcome: { ribbon: "LET'S GET PULLED" }, closing: { ribbon: "ROWLY'S" }, style: { ribbonColor: "#127035" } }); return n.welcome.ribbon === "LET'S GET PULLED" && n.closing.ribbon === "ROWLY'S" && n.style.ribbonColor === "#127035"; })());
+  check("Cinta: lo que no es texto o color válido se descarta", (() => { const n = normalizeClubContent({ welcome: { ribbon: 5 }, closing: { ribbon: null }, style: { ribbonColor: "verde" } }); return n.welcome.ribbon === "" && n.closing.ribbon === "" && n.style.ribbonColor === ""; })());
+  r = await put(full({ welcome: { ...full().welcome, ribbon: "x".repeat(L.ribbon + 1) } }));
+  check("Cinta de la bienvenida demasiado larga: 400", r.status === 400, r.body?.error);
+  r = await put(full({ closing: { ...full().closing, ribbon: "x".repeat(L.ribbon + 1) } }));
+  check("Cinta del cierre demasiado larga: 400", r.status === 400, r.body?.error);
+  r = await put(full({ style: { ...full().style, ribbonColor: "verde" } }));
+  check("Color de la cinta inválido: 400", r.status === 400, r.body?.error);
+  r = await put(full({ welcome: { ...full().welcome, ribbon: "LET'S GET PULLED" }, closing: { ...full().closing, ribbon: "ROWLY'S" }, style: { ...full().style, ribbonColor: "#127035" } }));
+  check("Guardar las cintas y su color: 200 y se conservan", r.status === 200 && r.body.content.welcome.ribbon === "LET'S GET PULLED" && r.body.content.closing.ribbon === "ROWLY'S" && r.body.content.style.ribbonColor === "#127035", r.body?.error);
   const dirtyOrder = normalizeClubContent({ order: ["zzz", 5, "about", "about", null, "welcome"] }).order;
   check("Orden con basura y repetidos: se descarta lo inválido y quedan las 7 secciones", dirtyOrder.length === 7 && new Set(dirtyOrder).size === 7 && dirtyOrder.indexOf("about") < dirtyOrder.indexOf("welcome"), dirtyOrder.join());
   r = await put(full({ order: ["closing", "welcome", "access", "next", "favorites", "about", "world"], welcome: { ...full().welcome, enabled: false } }));

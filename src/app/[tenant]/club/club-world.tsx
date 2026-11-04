@@ -51,7 +51,7 @@ export default function ClubWorld({
           {world.characters.map((c, i) => {
             const inner = (
               <>
-                <span style={{ backgroundColor: withAlpha(colors.fg, 0.08) }} className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full sm:h-32 sm:w-32">
+                <span style={{ backgroundColor: tone === "accent" ? "rgba(255,255,255,0.94)" : withAlpha(colors.fg, 0.08) }} className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full sm:h-32 sm:w-32">
                   {c.imageUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={c.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain p-2 transition duration-300 group-hover:scale-110 motion-reduce:transform-none" />
@@ -100,11 +100,12 @@ export default function ClubWorld({
             role="region"
             aria-label={world.photosTitle || "Fotos del local"}
             tabIndex={0}
-            className="club-focus -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 md:grid-cols-3 [&::-webkit-scrollbar]:hidden"
+            className="club-focus -mx-6 flex snap-x snap-mandatory gap-4 overflow-x-auto px-6 py-3 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 md:grid-cols-3 [&::-webkit-scrollbar]:hidden"
           >
             {world.photos.map((m, i) => (
               <Reveal key={i} variant="zoom" delay={i * 70} className="w-[72%] shrink-0 snap-center sm:w-auto">
-                <figure className="relative aspect-[4/5] overflow-hidden rounded-3xl">
+                {/* Foto con marco blanco y un leve giro alternado, como una foto impresa pegada en la pared. */}
+                <figure style={{ transform: `rotate(${i % 2 === 0 ? -1.5 : 1.5}deg)` }} className="relative aspect-[4/5] overflow-hidden rounded-md border-[6px] border-white shadow-xl">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={m.imageUrl} alt={m.caption} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   {m.caption && (
