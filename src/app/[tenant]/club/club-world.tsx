@@ -51,7 +51,7 @@ export default function ClubWorld({
           {world.characters.map((c, i) => {
             const inner = (
               <>
-                <span style={{ backgroundColor: tone === "accent" ? "rgba(255,255,255,0.94)" : withAlpha(colors.fg, 0.08) }} className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full sm:h-32 sm:w-32">
+                <span style={{ backgroundColor: tone === "accent" ? "rgba(255,255,255,0.94)" : withAlpha(colors.fg, 0.08) }} className="club-medal flex h-28 w-28 items-center justify-center overflow-hidden rounded-full sm:h-32 sm:w-32">
                   {c.imageUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={c.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain p-2 transition duration-300 group-hover:scale-110 motion-reduce:transform-none" />
@@ -105,7 +105,7 @@ export default function ClubWorld({
             {world.photos.map((m, i) => (
               <Reveal key={i} variant="zoom" delay={i * 70} className="w-[72%] shrink-0 snap-center sm:w-auto">
                 {/* Foto con marco blanco y un leve giro alternado, como una foto impresa pegada en la pared. */}
-                <figure style={{ transform: `rotate(${i % 2 === 0 ? -1.5 : 1.5}deg)` }} className="relative aspect-[4/5] overflow-hidden rounded-md border-[6px] border-white shadow-xl">
+                <figure style={{ transform: `rotate(${i % 2 === 0 ? -1.5 : 1.5}deg)` }} className="club-photo relative aspect-[4/5] overflow-hidden rounded-md border-[6px] border-white shadow-xl">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={m.imageUrl} alt={m.caption} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   {m.caption && (
@@ -151,9 +151,9 @@ function NewsCard({
   const live = isClubNewsLive(n, today);
   const external = /^https:/i.test(n.linkUrl);
   const buttonStyle = { backgroundColor: buttonBg, color: readableOn(buttonBg) };
-  const buttonCls = "club-focus mt-4 inline-flex w-fit items-center rounded-full px-5 py-2.5 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
+  const buttonCls = "club-btn club-focus mt-4 inline-flex w-fit items-center rounded-full px-5 py-2.5 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
   return (
-    <article style={{ border: `1.5px solid ${withAlpha(colors.fg, 0.22)}`, backgroundColor: withAlpha(colors.fg, 0.05) }} className="flex h-full flex-col overflow-hidden rounded-3xl">
+    <article style={{ border: `1.5px solid ${withAlpha(colors.fg, 0.22)}`, backgroundColor: withAlpha(colors.fg, 0.05) }} className="club-card flex h-full flex-col overflow-hidden rounded-3xl">
       {n.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={n.imageUrl} alt={n.title} loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />

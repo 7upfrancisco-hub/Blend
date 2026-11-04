@@ -272,6 +272,16 @@ try {
   check("Color de la cinta inválido: 400", r.status === 400, r.body?.error);
   r = await put(full({ welcome: { ...full().welcome, ribbon: "LET'S GET PULLED" }, closing: { ...full().closing, ribbon: "ROWLY'S" }, style: { ...full().style, ribbonColor: "#127035" } }));
   check("Guardar las cintas y su color: 200 y se conservan", r.status === 200 && r.body.content.welcome.ribbon === "LET'S GET PULLED" && r.body.content.closing.ribbon === "ROWLY'S" && r.body.content.style.ribbonColor === "#127035", r.body?.error);
+  check("Trama: por defecto es lisa; solo se acepta 'grid' y el resto se descarta", defaults.style.pattern === "" && normalizeClubContent({ style: { pattern: "grid" } }).style.pattern === "grid" && normalizeClubContent({ style: { pattern: "rayas" } }).style.pattern === "" && normalizeClubContent({ style: { pattern: 7 } }).style.pattern === "");
+  r = await put(full({ style: { ...full().style, pattern: "rayas" } }));
+  check("Trama inválida: 400", r.status === 400, r.body?.error);
+  r = await put(full({ style: { ...full().style, pattern: "grid" } }));
+  check("Guardar la grilla: 200 y se conserva", r.status === 200 && r.body.content.style.pattern === "grid", r.body?.error);
+  check("Estilo retro: por defecto es clásico; se acepta 'retro' y 'diamonds', el resto se descarta", defaults.style.look === "" && normalizeClubContent({ style: { look: "retro", pattern: "diamonds" } }).style.look === "retro" && normalizeClubContent({ style: { look: "retro", pattern: "diamonds" } }).style.pattern === "diamonds" && normalizeClubContent({ style: { look: "futurista" } }).style.look === "" && normalizeClubContent({ style: { look: 3 } }).style.look === "");
+  r = await put(full({ style: { ...full().style, look: "futurista" } }));
+  check("Estilo general inválido: 400", r.status === 400, r.body?.error);
+  r = await put(full({ style: { ...full().style, look: "retro", pattern: "diamonds" } }));
+  check("Guardar estilo retro y enrejado: 200 y se conservan", r.status === 200 && r.body.content.style.look === "retro" && r.body.content.style.pattern === "diamonds", r.body?.error);
   const dirtyOrder = normalizeClubContent({ order: ["zzz", 5, "about", "about", null, "welcome"] }).order;
   check("Orden con basura y repetidos: se descarta lo inválido y quedan las 7 secciones", dirtyOrder.length === 7 && new Set(dirtyOrder).size === 7 && dirtyOrder.indexOf("about") < dirtyOrder.indexOf("welcome"), dirtyOrder.join());
   r = await put(full({ order: ["closing", "welcome", "access", "next", "favorites", "about", "world"], welcome: { ...full().welcome, enabled: false } }));

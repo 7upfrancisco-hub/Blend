@@ -152,6 +152,10 @@ export interface ClubContent {
     lightColor: string;
     // Fondo de la cinta animada (vacío = el fondo oscuro).
     ribbonColor: string;
+    // Trama de fondo sobre el color de la marca (vacío = lisa, "grid" = grilla de cuaderno, "diamonds" = enrejado en diagonal).
+    pattern: ClubPattern;
+    // Estilo general (vacío = clásico, "retro" = bordes gruesos, sombras duras, títulos de cartel y cinta con damero).
+    look: ClubLook;
     // Tipografía de los títulos (vacío = la de la carta).
     headingFont: string;
   };
@@ -175,7 +179,7 @@ export function defaultClubContent(): ClubContent {
     history: { tone: "light", title: "Nuestra historia", text: "", chapters: [], momentsTitle: "", moments: [] },
     closing: { enabled: true, tone: "accent", title: "¿Te preparamos algo rico?", text: "", imageUrl: "", videoUrl: "", buttonLabel: "Volver a pedir", ribbon: "" },
     characters: [],
-    style: { accentColor: "", darkColor: "", lightColor: "", ribbonColor: "", headingFont: "" },
+    style: { accentColor: "", darkColor: "", lightColor: "", ribbonColor: "", pattern: "", look: "", headingFont: "" },
   };
 }
 
@@ -409,6 +413,8 @@ export function normalizeClubContent(raw: unknown): ClubContent {
       darkColor: hex(style.darkColor),
       lightColor: hex(style.lightColor),
       ribbonColor: hex(style.ribbonColor),
+      pattern: CLUB_PATTERNS.includes(style.pattern as ClubPattern) ? (style.pattern as ClubPattern) : "",
+      look: CLUB_LOOKS.includes(style.look as ClubLook) ? (style.look as ClubLook) : "",
       headingFont: typeof style.headingFont === "string" && isStorefrontFontKey(style.headingFont) ? style.headingFont : "",
     },
   };
@@ -454,6 +460,10 @@ export function clubContentFromLegacy(story: string, gallery: string[]): ClubCon
   return c;
 }
 
+export type ClubPattern = "" | "grid" | "diamonds";
+export type ClubLook = "" | "retro";
+export const CLUB_PATTERNS: ClubPattern[] = ["", "grid", "diamonds"];
+export const CLUB_LOOKS: ClubLook[] = ["", "retro"];
 export const CLUB_CONTENT_VERSION = 2;
 
 // El contenido que vale: el de la versión actual si el local ya la guardó; la primera versión, acomodada; o,
@@ -571,6 +581,8 @@ export function parseClubContent(raw: unknown): { ok: true; content: ClubContent
       return { ok: false, error: "Los colores tienen que ser del tipo #RRGGBB." };
     }
   }
+  if (style.pattern !== undefined && !CLUB_PATTERNS.includes(style.pattern as ClubPattern)) return { ok: false, error: "La trama elegida no existe." };
+  if (style.look !== undefined && !CLUB_LOOKS.includes(style.look as ClubLook)) return { ok: false, error: "El estilo elegido no existe." };
   if (style.headingFont && !(typeof style.headingFont === "string" && isStorefrontFontKey(style.headingFont))) {
     return { ok: false, error: "La tipografía elegida no existe." };
   }

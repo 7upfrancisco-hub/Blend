@@ -23,7 +23,7 @@ import {
   saveLoyaltyIdentity,
 } from "@/lib/loyalty-client";
 import { savePendingClubReward, trackClubEvent } from "@/lib/club-client";
-import { CLUB_ORDER_STATUS_LABEL, normalizeClubContent, resolveClubFavorites, type ClubEventType, type ClubMovementDTO, type ClubOrderDTO } from "@/lib/club-shared";
+import { CLUB_ORDER_STATUS_LABEL, clubToneColors, normalizeClubContent, resolveClubFavorites, type ClubEventType, type ClubMovementDTO, type ClubOrderDTO } from "@/lib/club-shared";
 import type { PublicClubDTO } from "@/lib/club";
 import { formatCurrency, type CategoryDTO } from "@/types";
 
@@ -272,11 +272,17 @@ export default function ClubClient({
             <img src={club.coverImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
           )}
           {club.content.banner.videoUrl && <ClubVideo key={club.content.banner.videoUrl} src={club.content.banner.videoUrl} />}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
-          <div className="relative flex h-full flex-col justify-end px-6 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-white/80">{club.storeName}</p>
-            <h1 className={headingClass + " text-3xl font-extrabold text-white drop-shadow-sm sm:text-4xl"}>{heading}</h1>
-            {club.content.tagline && <p className="mt-1 text-sm text-white/85 sm:text-base">{club.content.tagline}</p>}
+          {club.content.style.look !== "retro" && <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />}
+          <div className={"relative flex h-full flex-col justify-end " + (club.content.style.look === "retro" ? "" : "px-6 py-4")}>
+            {/* Estilo retro: el título va sobre una franja sólida (se lee igual con portadas claras). */}
+            <div
+              style={club.content.style.look === "retro" ? { backgroundColor: clubToneColors(club.content.style, club.accent).dark.bg, borderTop: `4px solid ${clubToneColors(club.content.style, club.accent).dark.highlight}` } : undefined}
+              className={club.content.style.look === "retro" ? "px-6 py-3" : undefined}
+            >
+              <p className="text-xs font-medium uppercase tracking-wide text-white/80">{club.storeName}</p>
+              <h1 className={headingClass + " text-3xl font-extrabold text-white drop-shadow-sm sm:text-4xl" + (club.content.style.look === "retro" ? " uppercase italic" : "")}>{heading}</h1>
+              {club.content.tagline && <p className="mt-1 text-sm text-white/85 sm:text-base">{club.content.tagline}</p>}
+            </div>
           </div>
         </header>
       ) : (

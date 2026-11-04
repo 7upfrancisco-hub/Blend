@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 // Cuidados: quieta si el dispositivo pidió reducir el movimiento (lo resuelve el CSS en globals.css) y frenada
 // cuando sale de la pantalla (ahorra batería).
 
-export default function ClubRibbon({ text, bg, fg, headingClass }: { text: string; bg: string; fg: string; headingClass: string }) {
+export default function ClubRibbon({ text, bg, fg, headingClass, trim = false }: { text: string; bg: string; fg: string; headingClass: string; trim?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState(false);
 
@@ -36,13 +36,20 @@ export default function ClubRibbon({ text, bg, fg, headingClass }: { text: strin
     </span>
   );
 
+  // Borde de damero (estilo retro): dos filas de cuadritos arriba y abajo de la cinta.
+  const checker = trim ? <div aria-hidden className="club-checker" style={{ "--ck-a": bg, "--ck-b": fg } as React.CSSProperties} /> : null;
+
   return (
-    <div ref={ref} data-live={live} style={{ backgroundColor: bg, color: fg }} className="club-ribbon relative overflow-hidden py-2.5 sm:py-3.5">
+    <div ref={ref} data-live={live} style={{ backgroundColor: bg, color: fg }} className="club-ribbon relative overflow-hidden">
+      {checker}
+      <div className="py-2.5 sm:py-3.5">
       <p className="sr-only">{text}</p>
       <div className={headingClass + " club-ribbon-track flex w-max select-none whitespace-nowrap text-xl font-extrabold uppercase italic tracking-wide sm:text-3xl"}>
         {group("a")}
         {group("b")}
       </div>
+      </div>
+      {checker}
     </div>
   );
 }

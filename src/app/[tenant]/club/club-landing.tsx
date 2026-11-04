@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef } from "react";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import ClubVideo from "@/components/ClubVideo";
@@ -14,6 +14,7 @@ import BlendCoin from "@/components/BlendCoin";
 import { clubParagraphs, clubToneColors, plainClubText, readableOn, type ClubContent, type ClubEventType, type ClubFavoriteDTO, type ClubSectionKey, type ClubTone, type ClubToneColors } from "@/lib/club-shared";
 import { rewardShort } from "@/lib/loyalty-shared";
 import type { PublicClubDTO } from "@/lib/club";
+import type { ClubLook, ClubPattern } from "@/lib/club-shared";
 
 // Inicio del Club y su vista de historia. Secciones de ancho completo con fondo oscuro, del color de la marca o
 // claro, títulos grandes, accesos tocables a Mis coins / Mis premios / Mis compras, un bloque breve de
@@ -77,6 +78,24 @@ function useOnceVisible(ref: React.RefObject<HTMLElement>, onVisible?: () => voi
   }, [ref, !!onVisible]);
 }
 
+// Trama de fondo del local (la grilla de cuaderno): se dibuja solo sobre las secciones del color de la marca.
+const PatternContext = createContext<{ pattern: ClubPattern; look: ClubLook }>({ pattern: "", look: "" });
+const GRID_LINES = "rgba(255,255,255,0.5)";
+
+function patternStyle(p: ClubPattern): React.CSSProperties | undefined {
+  if (p === "grid") return { backgroundImage: `linear-gradient(${GRID_LINES} 1.5px, transparent 1.5px), linear-gradient(90deg, ${GRID_LINES} 1.5px, transparent 1.5px)`, backgroundSize: "44px 44px" };
+  // El enrejado en diagonal del papel de las hamburgueserías.
+  if (p === "diamonds") return { backgroundImage: `repeating-linear-gradient(45deg, ${GRID_LINES} 0 2px, transparent 2px 34px), repeating-linear-gradient(-45deg, ${GRID_LINES} 0 2px, transparent 2px 34px)` };
+  return undefined;
+}
+
+// Mezcla dos colores #RRGGBB (t = cuánto del segundo).
+function mixHex(a: string, b: string, t: number): string {
+  const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  const m = (i: number) => Math.round(p(a, i) * (1 - t) + p(b, i) * t).toString(16).padStart(2, "0");
+  return `#${m(0)}${m(1)}${m(2)}`;
+}
+
 function Section({
   tone,
   colors,
@@ -100,11 +119,30 @@ function Section({
   edge?: React.ReactNode;
 }) {
   const c = colors[tone];
+  const { pattern, look } = useContext(PatternContext);
+  const bgPattern = tone === "accent" ? patternStyle(pattern) : undefined;
+  // Colores del estilo retro (bordes, sombras duras y fondo de las tarjetas), propios de cada sección.
+  const vars = (look === "retro"
+    ? {
+        "--club-ink": c.fg,
+        "--club-pop": tone === "accent" ? "#ffffff" : c.highlight,
+        "--club-sh": tone === "accent" ? c.fg : c.highlight,
+        "--club-card": tone === "accent" ? colors.light.bg : tone === "light" ? "#ffffff" : mixHex(c.bg, "#ffffff", 0.1),
+      }
+    : {}) as React.CSSProperties;
   const ref = useRef<HTMLElement>(null);
   useOnceVisible(ref, onOpen);
   return (
     // El filo separa dos secciones seguidas con el mismo fondo (con el Inicio luminoso es lo normal).
-    <section ref={ref} id={id} aria-label={label || undefined} style={{ backgroundColor: c.bg, color: c.fg, borderTop: `1px solid ${withAlpha(c.fg, 0.1)}` }} className={"relative overflow-hidden px-6 py-14 sm:py-20 " + className}>
+    <section ref={ref} id={id} aria-label={label || undefined} style={{
+        backgroundColor: c.bg,
+        color: c.fg,
+        borderTop: `1px solid ${withAlpha(c.fg, 0.1)}`,
+        ...bgPattern,
+        ...vars,
+      }}
+      className={"relative overflow-hidden px-6 py-14 sm:py-20 " + className}
+    >
       {children}
       {edge && <div className="absolute inset-x-0 bottom-0">{edge}</div>}
     </section>
@@ -133,7 +171,7 @@ function ToneButton({
   const style = outline
     ? { ...ring, border: `2px solid ${withAlpha(c.fg, 0.45)}`, color: c.fg }
     : { ...ring, backgroundColor: filledBg, color: readableOn(filledBg) };
-  const cls = "club-focus inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
+  const cls = "club-btn club-focus inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold transition hover:scale-[1.03] active:scale-95 motion-reduce:transform-none";
   return href ? (
     <Link href={href} onClick={onClick} style={style} className={cls}>
       {children}
@@ -208,7 +246,7 @@ export default function ClubLanding({
   const colors = clubToneColors(content.style, club.accent);
   const H = headingClass;
   const ribbonBg = content.style.ribbonColor || colors.dark.bg;
-  const ribbon = (text: string) => <ClubRibbon text={text} bg={ribbonBg} fg={readableOn(ribbonBg)} headingClass={headingClass} />;
+  const ribbon = (text: string) => <ClubRibbon text={text} bg={ribbonBg} fg={readableOn(ribbonBg)} headingClass={headingClass} trim={content.style.look === "retro"} />;
   const chars = club.characters;
   const char = (i: number) => (chars.length > 0 ? chars[i % chars.length] : undefined);
 
@@ -327,7 +365,7 @@ export default function ClubLanding({
                       type="button"
                       onClick={() => onGo(c.tab)}
                       style={{ border: `1.5px solid ${withAlpha(t.fg, 0.22)}`, backgroundColor: withAlpha(t.fg, 0.05) }}
-                      className="club-focus group flex w-full items-center gap-4 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none"
+                      className="club-card club-focus group flex w-full items-center gap-4 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none"
                     >
                       <span style={{ backgroundColor: withAlpha(t.highlight, 0.14), color: t.highlight }} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl">
                         {c.icon}
@@ -419,9 +457,9 @@ export default function ClubLanding({
             {about.imageUrl && (
               <Reveal variant="zoom" delay={80} className="md:col-start-2 md:row-span-2 md:row-start-1 md:self-center">
                 <div className="relative mx-auto w-full max-w-md">
-                  <div aria-hidden style={{ backgroundColor: colors[about.tone].highlight }} className="absolute inset-0 translate-x-3 translate-y-3 rounded-3xl sm:translate-x-4 sm:translate-y-4" />
+                  <div aria-hidden style={{ backgroundColor: colors[about.tone].highlight }} className="club-offset absolute inset-0 translate-x-3 translate-y-3 rounded-3xl sm:translate-x-4 sm:translate-y-4" />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={about.imageUrl} alt={about.imageAlt || about.title} loading="lazy" decoding="async" className="relative aspect-[4/3] w-full rounded-3xl object-cover md:aspect-[4/5]" />
+                  <img src={about.imageUrl} alt={about.imageAlt || about.title} loading="lazy" decoding="async" className="club-photo relative aspect-[4/3] w-full rounded-3xl object-cover md:aspect-[4/5]" />
                 </div>
               </Reveal>
             )}
@@ -507,11 +545,13 @@ export default function ClubLanding({
   };
 
   return (
-    <div>
-      {content.order.map((key) => (
-        <Fragment key={key}>{blocks[key]}</Fragment>
-      ))}
-    </div>
+    <PatternContext.Provider value={{ pattern: content.style.pattern, look: content.style.look }}>
+      <div data-club-look={content.style.look || undefined}>
+        {content.order.map((key) => (
+          <Fragment key={key}>{blocks[key]}</Fragment>
+        ))}
+      </div>
+    </PatternContext.Provider>
   );
 }
 

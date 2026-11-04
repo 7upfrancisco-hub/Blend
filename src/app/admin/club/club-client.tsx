@@ -515,6 +515,21 @@ export default function ClubClient() {
             <ColorField label="Fondo de la cinta" value={content.style.ribbonColor} fallback={content.style.darkColor || DEFAULT_DARK} onChange={(v) => patch((c) => ({ ...c, style: { ...c.style, ribbonColor: v } }))} />
           </div>
           <div>
+            <label className={labelCls}>Fondo del color de la marca</label>
+            <select value={content.style.pattern} onChange={(e) => patch((c) => ({ ...c, style: { ...c.style, pattern: e.target.value === "grid" || e.target.value === "diamonds" ? e.target.value : "" } }))} className={inputCls}>
+              <option value="">Liso</option>
+              <option value="grid">Grilla de cuaderno</option>
+              <option value="diamonds">Enrejado en diagonal</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Estilo general</label>
+            <select value={content.style.look} onChange={(e) => patch((c) => ({ ...c, style: { ...c.style, look: e.target.value === "retro" ? "retro" : "" } }))} className={inputCls}>
+              <option value="">Clásico</option>
+              <option value="retro">Retro americano: bordes gruesos, sombras duras y cinta con damero</option>
+            </select>
+          </div>
+          <div>
             <label className={labelCls}>Tipografía de los títulos</label>
             <select value={content.style.headingFont} onChange={(e) => patch((c) => ({ ...c, style: { ...c.style, headingFont: e.target.value } }))} className={inputCls}>
               <option value="">La misma de la carta</option>

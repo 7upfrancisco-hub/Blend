@@ -74,7 +74,7 @@ export default function ClubFavorites({
               onClick={() => onPick(f.id)}
               aria-label={`${f.name}, ${f.fromPrice ? "desde " : ""}${formatCurrency(shownPrice)}. Pedir`}
               style={{ border: `1.5px solid ${withAlpha(colors.fg, 0.22)}`, backgroundColor: withAlpha(colors.fg, 0.05) }}
-              className="club-focus group flex w-[70%] shrink-0 snap-start flex-col overflow-hidden rounded-3xl transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none sm:w-60"
+              className="club-card club-focus group flex w-[70%] shrink-0 snap-start flex-col overflow-hidden rounded-3xl transition hover:-translate-y-0.5 active:scale-[0.98] motion-reduce:transform-none sm:w-60"
             >
               <span style={{ backgroundColor: withAlpha(colors.fg, 0.08) }} className="block aspect-[4/3] w-full overflow-hidden">
                 {f.imageUrl && (

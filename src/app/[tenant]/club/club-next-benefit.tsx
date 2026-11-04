@@ -155,7 +155,7 @@ export default function NextBenefitCard({
   // --- Sin programas: estado vacío, sin inventar objetivos --------------------------------------------------
   if (benefit.state === "empty" || !p) {
     return (
-      <div ref={rootRef} style={cardStyle} className="rounded-3xl p-6">
+      <div ref={rootRef} style={cardStyle} className="club-card rounded-3xl p-6">
         <p className={headingClass + " text-xl font-extrabold"}>Todavía no hay beneficios para sumar</p>
         <p style={{ color: colors.muted }} className="mt-1 text-sm">
           Cuando el local active uno, vas a ver acá cuánto te falta para llegar.
@@ -182,7 +182,7 @@ export default function NextBenefitCard({
         : `${earnedText(p, benefit.earned)} de ${goalText(p, benefit.goal)}, ${Math.round(benefit.pct)}%, ${missingText(p, benefit.earned, benefit.goal)}.`;
 
   return (
-    <div ref={rootRef} style={cardStyle} className="rounded-3xl p-5 sm:p-6">
+    <div ref={rootRef} style={cardStyle} className="club-card rounded-3xl p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className={headingClass + " text-xl font-extrabold leading-tight"}>{p.name}</p>
         <p style={{ color: colors.muted }} className="text-sm font-semibold">

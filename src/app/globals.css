@@ -194,3 +194,56 @@ html[data-store-theme="light"] .storefront {
     animation-play-state: paused;
   }
 }
+
+/* ── Estilo retro americano del Club (style.look = "retro") ─────────────────────────────────────────────────────────
+   Bordes gruesos, sombras duras (sin desenfoque), títulos de cartel y botones tipo ficha. Los colores salen de cada
+   sección (--club-ink, --club-sh, --club-pop, --club-card), así que funciona con cualquier paleta. */
+[data-club-look="retro"] h2,
+[data-club-look="retro"] h3 {
+  text-transform: uppercase;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+[data-club-look="retro"] h2 {
+  text-shadow: 3px 3px 0 var(--club-pop, transparent);
+}
+[data-club-look="retro"] h3 {
+  text-shadow: 2px 2px 0 var(--club-pop, transparent);
+}
+[data-club-look="retro"] .club-card {
+  border: 3px solid var(--club-ink) !important;
+  border-radius: 1rem !important;
+  background-color: var(--club-card) !important;
+  box-shadow: 6px 6px 0 var(--club-sh);
+}
+[data-club-look="retro"] .club-photo {
+  border: 4px solid var(--club-ink) !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 7px 7px 0 var(--club-sh);
+}
+[data-club-look="retro"] .club-offset {
+  display: none;
+}
+[data-club-look="retro"] .club-btn {
+  border: 2.5px solid var(--club-ink);
+  border-radius: 0.6rem;
+  box-shadow: 3px 3px 0 var(--club-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+[data-club-look="retro"] .club-btn:hover {
+  box-shadow: 4px 4px 0 var(--club-ink);
+}
+[data-club-look="retro"] .club-btn:active {
+  box-shadow: 0 0 0 var(--club-ink);
+  transform: translate(3px, 3px);
+}
+/* Borde de damero de la cinta */
+.club-checker {
+  height: 16px;
+  background: repeating-conic-gradient(var(--ck-a) 0% 25%, var(--ck-b) 0% 50%) 0 0 / 16px 16px;
+}
+[data-club-look="retro"] .club-medal {
+  border: 3px solid var(--club-ink);
+  box-shadow: 4px 4px 0 var(--club-sh);
+}
