@@ -289,6 +289,13 @@ export default function ClubClient() {
                 <Field label="Título breve" value={content.welcome.headline} max={L.headline} placeholder="Bienvenido al Club" onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, headline: v } }))} />
                 <Field label="Frase de identidad" value={content.welcome.text} max={L.text} multiline rows={2} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, text: v } }))} />
                 <Field label="Texto del botón" value={content.welcome.buttonLabel} max={L.buttonLabel} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, buttonLabel: v } }))} />
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className={labelCls}>Personajes animados</p>
+                    <p className="mt-0.5 text-xs text-neutral-500">Los personajes de tu marca (los de «Personajes y recursos decorativos») aparecen en la portada respirando y saltando de a ratos. Quienes pidieron menos movimiento los ven quietos.</p>
+                  </div>
+                  <Switch checked={content.welcome.animated} onChange={(v) => patch((c) => ({ ...c, welcome: { ...c.welcome, animated: v } }))} label="Personajes animados en la portada" />
+                </div>
               </Card>
             )}
             {key === "access" && (

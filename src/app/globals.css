@@ -101,3 +101,77 @@ html[data-store-theme="light"] .storefront {
   outline: 3px solid var(--club-ring, currentColor);
   outline-offset: 3px;
 }
+
+/* Club: grupo de personajes de la portada. Respiran y, cada tanto, pegan un saltito con su sombra en el piso (cada uno
+   a su ritmo, con --cs-delay/--cs-hop/--cs-breathe). Quietos si el dispositivo pidió menos movimiento o si salieron de
+   la pantalla. */
+.club-stage-hop,
+.club-stage-breathe {
+  transform-origin: 50% 100%;
+}
+@keyframes club-breathe {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.025, 0.975);
+  }
+}
+@keyframes club-hop {
+  0%,
+  62%,
+  100% {
+    transform: translateY(0) rotate(0) scale(1, 1);
+  }
+  66% {
+    transform: translateY(1px) rotate(0) scale(1.04, 0.94);
+  }
+  74% {
+    transform: translateY(-16px) rotate(-3deg) scale(0.98, 1.03);
+  }
+  82% {
+    transform: translateY(0) rotate(0) scale(1.03, 0.96);
+  }
+  88% {
+    transform: translateY(-5px) rotate(2deg) scale(1, 1);
+  }
+  94% {
+    transform: translateY(0) rotate(0) scale(1, 1);
+  }
+}
+@keyframes club-shadow {
+  0%,
+  62%,
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  74% {
+    transform: scaleX(0.7);
+    opacity: 0.5;
+  }
+  82% {
+    transform: scaleX(1.05);
+    opacity: 1;
+  }
+  88% {
+    transform: scaleX(0.9);
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .club-stage-breathe {
+    animation: club-breathe var(--cs-breathe, 4s) ease-in-out var(--cs-delay, 0s) infinite alternate;
+  }
+  .club-stage-hop {
+    animation: club-hop var(--cs-hop, 7s) ease-in-out var(--cs-delay, 0s) infinite;
+  }
+  .club-stage-shadow {
+    animation: club-shadow var(--cs-hop, 7s) ease-in-out var(--cs-delay, 0s) infinite;
+  }
+  .club-stage[data-live="false"] .club-stage-breathe,
+  .club-stage[data-live="false"] .club-stage-hop,
+  .club-stage[data-live="false"] .club-stage-shadow {
+    animation-play-state: paused;
+  }
+}

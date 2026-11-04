@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import ClubVideo from "@/components/ClubVideo";
+import ClubCharacterStage from "./club-stage";
 import NextBenefitCard, { type ClubMeData } from "./club-next-benefit";
 import ClubFavorites from "./club-favorites";
 import ClubWorld from "./club-world";
@@ -211,6 +212,8 @@ export default function ClubLanding({
   const world = content.world;
   const showWorld = world.enabled && !!(world.title || world.text || world.characters.length > 0 || world.news.length > 0 || world.photos.length > 0);
   const showWelcome = welcome.enabled && !!(welcome.headline || welcome.text || welcome.eyebrow);
+  // Con personajes cargados y la animación prendida, la portada los muestra como un grupo con vida propia.
+  const stage = welcome.animated && chars.length > 0;
   const showAccess = content.access.enabled;
   const showAbout = about.enabled && !!(about.title || about.text || about.imageUrl);
   const closingHasMedia = !!(closing.imageUrl || closing.videoUrl);
@@ -246,49 +249,56 @@ export default function ClubLanding({
   const blocks: Record<ClubSectionKey, React.ReactNode> = {
     welcome:
       showWelcome && (
-        <Section tone={welcome.tone} colors={colors} className="pb-24 sm:pb-20" label="Bienvenida" onOpen={open("welcome")}>
-          <div className="mx-auto max-w-5xl">
-            <Reveal>
-              {welcome.eyebrow && (
-                <p style={{ color: colors[welcome.tone].highlight }} className="mb-3 text-xs font-bold uppercase tracking-[0.2em]">
-                  {welcome.eyebrow}
-                </p>
+        <Section tone={welcome.tone} colors={colors} className={stage ? "pb-12 sm:pb-16" : "pb-24 sm:pb-20"} label="Bienvenida" onOpen={open("welcome")}>
+          <div className={"mx-auto max-w-5xl" + (stage ? " md:flex md:items-end md:justify-between md:gap-10" : "")}>
+            <div className="min-w-0">
+              <Reveal>
+                {welcome.eyebrow && (
+                  <p style={{ color: colors[welcome.tone].highlight }} className="mb-3 text-xs font-bold uppercase tracking-[0.2em]">
+                    {welcome.eyebrow}
+                  </p>
+                )}
+                {welcome.headline && <h2 className={H + " max-w-3xl text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>{welcome.headline}</h2>}
+              </Reveal>
+              {welcome.text && (
+                <Reveal delay={100}>
+                  <p style={{ color: colors[welcome.tone].muted }} className="mt-5 max-w-xl whitespace-pre-line text-base leading-relaxed sm:text-lg">
+                    {plainClubText(welcome.text)}
+                  </p>
+                </Reveal>
               )}
-              {welcome.headline && <h2 className={H + " max-w-3xl text-4xl font-extrabold leading-[1.05] sm:text-5xl md:text-6xl"}>{welcome.headline}</h2>}
-            </Reveal>
-            {welcome.text && (
-              <Reveal delay={100}>
-                <p style={{ color: colors[welcome.tone].muted }} className="mt-5 max-w-xl whitespace-pre-line text-base leading-relaxed sm:text-lg">
-                  {plainClubText(welcome.text)}
-                </p>
-              </Reveal>
-            )}
-            {club.programs.length > 0 && (
-              <Reveal delay={160}>
-                <ul className="mt-6 flex flex-wrap gap-2">
-                  {club.programs.map((p) => {
-                    const reward = rewardShort(p.rewardType, p.rewardValue, true);
-                    return (
-                      <li key={p.id} style={{ border: `1px solid ${withAlpha(colors[welcome.tone].fg, 0.3)}` }} className="rounded-full px-4 py-2 text-sm font-semibold">
-                        {p.name.toLowerCase().includes(reward.toLowerCase()) ? p.name : `${p.name} · ${reward}`}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Reveal>
-            )}
-            {welcome.buttonLabel && (
-              <Reveal delay={220}>
-                <div className="mt-8">
-                  <ToneButton colors={colors} tone={welcome.tone} onClick={goBenefits}>
-                    {welcome.buttonLabel}
-                    <Arrow />
-                  </ToneButton>
-                </div>
+              {club.programs.length > 0 && (
+                <Reveal delay={160}>
+                  <ul className="mt-6 flex flex-wrap gap-2">
+                    {club.programs.map((p) => {
+                      const reward = rewardShort(p.rewardType, p.rewardValue, true);
+                      return (
+                        <li key={p.id} style={{ border: `1px solid ${withAlpha(colors[welcome.tone].fg, 0.3)}` }} className="rounded-full px-4 py-2 text-sm font-semibold">
+                          {p.name.toLowerCase().includes(reward.toLowerCase()) ? p.name : `${p.name} · ${reward}`}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Reveal>
+              )}
+              {welcome.buttonLabel && (
+                <Reveal delay={220}>
+                  <div className="mt-8">
+                    <ToneButton colors={colors} tone={welcome.tone} onClick={goBenefits}>
+                      {welcome.buttonLabel}
+                      <Arrow />
+                    </ToneButton>
+                  </div>
+                </Reveal>
+              )}
+            </div>
+            {stage && (
+              <Reveal delay={300}>
+                <ClubCharacterStage srcs={chars} />
               </Reveal>
             )}
           </div>
-          <Character src={char(0)} className="bottom-4 right-3 w-24 sm:right-10 sm:w-40 md:w-48" />
+          {!stage && <Character src={char(0)} className="bottom-4 right-3 w-24 sm:right-10 sm:w-40 md:w-48" />}
         </Section>
       ),
     access:

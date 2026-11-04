@@ -122,7 +122,8 @@ export interface ClubContent {
   // Orden de las secciones del Inicio (siempre trae todas; cada una se apaga con su propio `enabled`).
   order: ClubSectionKey[];
   // Bienvenida al Club: título breve, una frase y un botón que lleva a los accesos.
-  welcome: { enabled: boolean; tone: ClubTone; eyebrow: string; headline: string; text: string; buttonLabel: string };
+  // `animated`: los personajes de la marca (los de "Personajes y recursos decorativos") se mueven en la portada.
+  welcome: { enabled: boolean; tone: ClubTone; eyebrow: string; headline: string; text: string; buttonLabel: string; animated: boolean };
   // Tarjetas tocables: Mis coins, Mis premios y Mis compras.
   access: { enabled: boolean; tone: ClubTone; title: string };
   // Próximo beneficio: barra de avance del cliente con el personaje de la marca. Los números salen de Fidelización;
@@ -160,7 +161,7 @@ export function defaultClubContent(): ClubContent {
     banner: { videoUrl: "" },
     order: [...CLUB_SECTION_KEYS],
     // Inicio luminoso: fondos claros, el color de la marca como acento y el oscuro solo si el local lo elige.
-    welcome: { enabled: true, tone: "light", eyebrow: "", headline: "Bienvenido al Club", text: "Pedí, sumá coins y canjeá tus premios.", buttonLabel: "Ver mis beneficios" },
+    welcome: { enabled: true, tone: "light", eyebrow: "", headline: "Bienvenido al Club", text: "Pedí, sumá coins y canjeá tus premios.", buttonLabel: "Ver mis beneficios", animated: true },
     access: { enabled: true, tone: "light", title: "Tu Club" },
     next: { enabled: true, tone: "accent", title: "Tu próximo beneficio", characterUrl: "" },
     favorites: { enabled: true, tone: "light", title: "Nuestros favoritos", productIds: [] },
@@ -299,6 +300,7 @@ export function normalizeClubContent(raw: unknown): ClubContent {
       headline: has(welcome, "headline") ? str(welcome.headline, L.headline) : d.welcome.headline,
       text: has(welcome, "text") ? str(welcome.text, L.text) : d.welcome.text,
       buttonLabel: has(welcome, "buttonLabel") ? str(welcome.buttonLabel, L.buttonLabel) : d.welcome.buttonLabel,
+      animated: bool(welcome.animated, d.welcome.animated),
     },
     access: {
       enabled: bool(access.enabled, d.access.enabled),

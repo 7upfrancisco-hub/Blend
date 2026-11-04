@@ -253,6 +253,14 @@ try {
   const partial = normalizeClubContent({ order: ["about", "welcome"] }).order;
   check("Un orden incompleto se completa sin repetir ni perder ninguna", partial.length === 7 && new Set(partial).size === 7 && partial.indexOf("about") < partial.indexOf("welcome"), partial.join());
   check("Una sección que falta se ubica detrás de la que la precede por defecto", normalizeClubContent({ order: ["about", "closing", "welcome"] }).order.join() === "about,world,closing,welcome,access,next,favorites");
+  check("Portada: los personajes animados vienen prendidos por defecto", defaults.welcome.animated === true && normalizeClubContent({ welcome: { headline: "H" } }).welcome.animated === true);
+  check("Portada: la animación apagada se respeta", normalizeClubContent({ welcome: { animated: false } }).welcome.animated === false);
+  check("Portada: un valor que no es sí/no vuelve al de siempre (prendido)", normalizeClubContent({ welcome: { animated: "no" } }).welcome.animated === true && normalizeClubContent({ welcome: { animated: 0 } }).welcome.animated === true);
+  check("Portada: lo guardado antes de la animación sigue prendido", resolveClubContent({ version: CLUB_CONTENT_VERSION, welcome: { headline: "H" } }, "", []).welcome.animated === true);
+  r = await put(full({ welcome: { ...full().welcome, animated: false } }));
+  check("Portada: guardar con la animación apagada se conserva", r.status === 200 && r.body.content.welcome.animated === false, r.body?.error);
+  r = await put(full({ welcome: { ...full().welcome, animated: true } }));
+  check("Portada: y se puede volver a prender", r.status === 200 && r.body.content.welcome.animated === true, r.body?.error);
   const dirtyOrder = normalizeClubContent({ order: ["zzz", 5, "about", "about", null, "welcome"] }).order;
   check("Orden con basura y repetidos: se descarta lo inválido y quedan las 7 secciones", dirtyOrder.length === 7 && new Set(dirtyOrder).size === 7 && dirtyOrder.indexOf("about") < dirtyOrder.indexOf("welcome"), dirtyOrder.join());
   r = await put(full({ order: ["closing", "welcome", "access", "next", "favorites", "about", "world"], welcome: { ...full().welcome, enabled: false } }));
